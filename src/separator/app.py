@@ -18,7 +18,7 @@ import fx_core  # noqa: E402
 import player  # noqa: E402
 import updater  # noqa: E402
 
-VERSION = "1.3"
+VERSION = "1.4"
 REPO = "dmajorsound/Separator"
 APP_DIR = os.path.expanduser("~/Library/Application Support/Separator")
 SETTINGS = os.path.join(APP_DIR, "settings.json")
