@@ -25,7 +25,7 @@ import player  # noqa: E402
 import updater  # noqa: E402
 
 # Raise with every release (also VERSION at the top of the repository and the footer in index.html).
-VERSION = "1.4"
+VERSION = "1.5"
 REPO = "dmajorsound/Separator"
 
 # The user's settings, the track filter per source folder and the window size live here.
