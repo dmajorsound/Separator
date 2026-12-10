@@ -16,19 +16,36 @@ import threading
 import urllib.request
 
 REPO = "dmajorsound/Separator"
-ASSET_PREFIX = f"https://github.com/{REPO}/releases/download/"
-ASSET_SUFFIX = "-mac.dmg"  # Mac only; a Windows build would use "-win64.exe"
-STALL_S = 30  # give up when nothing arrives for this long
-MOUNT = "/tmp/separator-update"
 APP_NAME = "Separator"
+
+# Only installers from this address are downloaded, nothing else.
+ASSET_PREFIX = f"https://github.com/{REPO}/releases/download/"
+
+# The installer for this system ends with this (Mac only; a Windows build would use "-win64.exe").
+ASSET_SUFFIX = "-mac.dmg"
+
+# Give up when nothing arrives for this long (seconds).
+STALL_S = 30
+
+# Where the disk image is mounted to start the installer.
+MOUNT = "/tmp/separator-update"
+
+
+# ---------------------------------------------------------------------------
+# Is there a newer release?
+# ---------------------------------------------------------------------------
 
 
 def _num(v):
+    """Version text -> comparable numbers: "v1.10" -> (1, 10)."""
     return tuple(int(x) for x in re.findall(r"\d+", str(v))[:3])
 
 
 def pick_asset(assets):
-    """The installer for this system among a release's assets, or "" (only GitHub release addresses)"""
+    """The installer for this system among a release's assets, or "".
+
+    Uninstallers and addresses outside this repository's releases are never picked.
+    """
     for a in assets or []:
         url = str(a.get("browser_download_url", ""))
         name = url.rsplit("/", 1)[-1].lower()
@@ -60,12 +77,26 @@ def check(version, timeout=4):
     }
 
 
+# ---------------------------------------------------------------------------
+# Download
+# ---------------------------------------------------------------------------
+
+
 def default_folder():
+    """Where updates go unless the user chose another folder: ~/Downloads."""
     return os.path.join(os.path.expanduser("~"), "Downloads")
 
 
 class Download:
-    """One background download. state: 0 not started, 1 running, 2 there (path), 3 failed (error)"""
+    """One background download of an installer.
+
+    state     0 not started, 1 running, 2 finished (path), 3 failed (error)
+    progress  0..1, or -1 when the server does not say how big the file is
+    install   open the installer when the download is finished
+
+    The window asks for snapshot() a few times per second; all fields are guarded by a lock
+    because the download runs in its own thread.
+    """
 
     def __init__(self):
         self.state, self.progress, self.path, self.error = 0, 0.0, "", ""
@@ -73,11 +104,15 @@ class Download:
         self._lock = threading.Lock()
 
     def snapshot(self):
+        """The current state as a dict, for the window."""
         with self._lock:
             return {"state": self.state, "progress": self.progress, "path": self.path, "error": self.error}
 
     def start(self, url, folder, install=False, on_done=None):
-        """Starts in a thread; a second call while one is running does nothing"""
+        """Start the download in a background thread.
+
+        Returns False (and does nothing) while another download is running.
+        """
         with self._lock:
             if self.state == 1:
                 return False
@@ -86,17 +121,20 @@ class Download:
         return True
 
     def run_blocking(self, url, folder):
+        """Download in the calling thread and return the final snapshot (used by the build test)."""
         with self._lock:
             self.state = 1
         self._run(url, folder, None)
         return self.snapshot()
 
     def _set(self, **kw):
+        """Change some fields under the lock."""
         with self._lock:
             for k, v in kw.items():
                 setattr(self, k, v)
 
     def _run(self, url, folder, on_done):
+        """The download itself: "<file>.part" first, renamed only when it arrived complete."""
         part = ""
         try:
             if not url.startswith(ASSET_PREFIX):
@@ -135,6 +173,7 @@ class Download:
                     os.remove(part)
                 except OSError:
                     pass
+            # The reason the footer shows ("timed out", "Name or service not known" …).
             msg = str(getattr(e, "reason", "") or e) or e.__class__.__name__
             self._set(state=3, error=msg)
         if self.state == 2 and self.install:
@@ -146,13 +185,21 @@ class Download:
             on_done(self.snapshot())
 
 
+# ---------------------------------------------------------------------------
+# Installer
+# ---------------------------------------------------------------------------
+
+
 def open_installer(path):
-    """Mounts the disk image quietly and opens "Install Separator.pkg"; if that fails, opens the image.
-    Every program gets an argument list, no shell."""
+    """Mount the disk image quietly and open "Install Separator.pkg"; if that fails, open the image.
+
+    Every program gets an argument list and no shell, so file names with spaces or quotes are safe.
+    """
     if not path or not os.path.isfile(path):
         return False
     if path.lower().endswith(".dmg"):
         try:
+            # An image left mounted by an earlier update would block the mount point.
             subprocess.run(["hdiutil", "detach", "-quiet", "-force", MOUNT], capture_output=True, timeout=20)
             subprocess.run(
                 ["hdiutil", "attach", "-nobrowse", "-noautoopen", "-quiet", "-mountpoint", MOUNT, path],
@@ -171,7 +218,7 @@ def open_installer(path):
 
 
 def reveal(path):
-    """Shows the file selected in the Finder"""
+    """Show the file selected in the Finder."""
     if path and os.path.exists(path):
         subprocess.run(["open", "-R", path])
         return True

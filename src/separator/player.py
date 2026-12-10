@@ -11,10 +11,12 @@ import numpy as np
 
 import fx_core
 
+# Frames per audio callback: small enough for a quick start/stop, large enough to never drop out.
 BLOCK = 1024
 
 
 def _sd():
+    """The sounddevice module, or a clear error when PortAudio is not available."""
     try:
         import sounddevice as sd
 
@@ -38,6 +40,7 @@ def list_devices():
 
 
 def _device_index(sd, name):
+    """Index of the output device with this name; None = system default (also when it is gone)."""
     if not name:
         return None
     for i, d in enumerate(sd.query_devices()):
@@ -47,6 +50,12 @@ def _device_index(sd, name):
 
 
 class Player:
+    """One preview at a time. The audio callback runs on PortAudio's thread; the window asks for
+    the position with state() a few times per second.
+
+    device_name: the output device chosen in Options ("" = system default).
+    """
+
     def __init__(self):
         self._lock = threading.Lock()
         self._stream = None
@@ -55,7 +64,14 @@ class Player:
 
     # ---------- public ----------
     def play(self, path, rel, chans, start_s=0.0, segments=None, gap_s=0.0, opener=None):
-        """segments: [(start_s, end_s)] for result mode, None = the whole file"""
+        """Start playing a take (stops the previous one).
+
+        chans     the tracks to play (as Separator would use them)
+        start_s   start position in the original's time (where the user clicked)
+        segments  [(start_s, end_s)] of the kept parts for "result" mode; None = the whole file
+        gap_s     silence between the kept parts in "result" mode
+        opener    replaces the audio device in tests
+        """
         self.stop()
         info = fx_core.read_wav_info(path)
         raw = np.memmap(
@@ -71,7 +87,7 @@ class Player:
         segs = [(a, b) for a, b in segs if b > a]
         if not segs:
             raise RuntimeError("Nothing to play")
-        # find the segment that holds the start position (source time)
+        # Find the segment that holds the start position (source time); after the last one, start over.
         f0 = int(round(start_s * sr))
         idx = 0
         for k, (a, b) in enumerate(segs):
@@ -81,6 +97,7 @@ class Player:
         else:
             idx, f0 = 0, segs[0][0]
         f0 = max(f0, segs[idx][0])
+        # Playback state, only touched by the audio thread from here on.
         self._pb = {
             "info": info,
             "raw": raw,
@@ -101,6 +118,7 @@ class Player:
         return self.state()
 
     def stop(self):
+        """Stop playback and close the device."""
         s, self._stream = self._stream, None
         if s is not None:
             try:
@@ -113,6 +131,7 @@ class Player:
         return self.state()
 
     def state(self):
+        """{"playing", "rel", "pos" (seconds, original time), "mode", "error"} for the window."""
         with self._lock:
             st = dict(self._state)
         if st["playing"] and getattr(self, "_pb", None) and self._pb["done"]:
@@ -122,6 +141,7 @@ class Player:
 
     # ---------- audio ----------
     def _open_stream(self, sr, callback):
+        """Open a stereo float output stream at the file's sample rate and start it."""
         sd = _sd()
         dev = _device_index(sd, self.device_name)
         stream = sd.OutputStream(
@@ -175,6 +195,7 @@ class Player:
         return out
 
     def _callback(self, outdata, frames):
+        """PortAudio callback: fill the output buffer."""
         try:
             outdata[:] = self._render(frames)
         except Exception as ex:  # never let an exception kill the audio thread silently

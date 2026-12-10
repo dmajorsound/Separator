@@ -1,14 +1,27 @@
-"""Separator – app entry point (also used by the GitHub build)."""
+"""Separator – app entry point.
+
+    Separator                         opens the window (app.py)
+    Separator --selftest              build check: every package is bundled and the engine runs
+    Separator --update-test URL DIR   build check: downloads a released installer with the update code
+"""
 
 import os
 import sys
 
+# Let PyTorch fall back to the CPU for the few operations the Apple GPU (MPS) does not support.
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+
+# The modules sit next to this file; make them importable however the app is started.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
 def selftest():
-    """Run by the GitHub build inside the finished app: checks that every package is bundled and the engine runs."""
+    """Run by the GitHub build inside the finished app.
+
+    Checks that every package is bundled, then runs every feature of this edition on a small
+    synthetic take (12 s of noise, tracks "Boom" and "Lav1") with the real speech detector and a
+    stand-in classifier. Fails (exception) when no file is written.
+    """
     import struct
     import tempfile
     import numpy as np
@@ -22,6 +35,8 @@ def selftest():
     from silero_vad import load_silero_vad, get_speech_timestamps
 
     vad = load_silero_vad()
+
+    # A 24-bit stereo test take with iXML track names.
     tmp = tempfile.mkdtemp()
     src, dst = os.path.join(tmp, "src"), os.path.join(tmp, "dst")
     os.makedirs(src)
@@ -44,6 +59,8 @@ def selftest():
     )
 
     class Stub:
+        """Real speech detection, fixed classification (the large models are not loaded here)."""
+
         device = "cpu"
 
         def vad(self, m):
@@ -61,7 +78,7 @@ def selftest():
     print("SELFTEST edition:", edition.NAME, edition.FEATURES)
     out = [f for _, _, fs in os.walk(dst) for f in fs if f.endswith(".wav")]
     print("SELFTEST files:", out, "wavpack:", fx_core.wavpack_bin())
-    assert out, "keine Ausgabe"
+    assert out, "no output written"
     print("SELFTEST OK")
 
 

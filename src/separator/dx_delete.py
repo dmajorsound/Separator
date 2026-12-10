@@ -67,7 +67,7 @@ def process(path, dst, rel_dir, an, dry, log, rel, view=None, **_):
             src_tc = tc((info.time_ref + int(round(s * sr))) / sr)  # timecode in the original
             prefix = "CUT/ " if (j == 0 and i > 0) else ""  # first marker after a cut shows the join
 
-            # Marker text: "CUT/ DOORWood | Holztür | 10:23:41:12"
+            # Marker text, e.g. "CUT/ DOORWood | Holztür | 10:23:41.120" (the German term is intended)
             markers.append(
                 (
                     out_pos + max(0, es),

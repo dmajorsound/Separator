@@ -1,12 +1,17 @@
-"""Separator – simple fallback window (used only if the main window can't start)"""
+"""Separator – simple fallback window.
 
-import os
-import sys
+Used only when the main window (app.py, pywebview) can't start, e.g. when running from source
+without pywebview installed. It offers the essentials of the FX Library: source and destination,
+creator ID, format, file lengths, the track filter and a log. Everything else uses the defaults.
+"""
+
 import json
-import time
+import os
 import queue
-import threading
 import subprocess
+import sys
+import threading
+import time
 import tkinter as tk
 from tkinter import ttk, filedialog
 
@@ -15,15 +20,15 @@ import config  # noqa: E402
 import fx_core  # noqa: E402
 
 # ------------------------------------------------------------
-# Farben/Schrift – hier an OLAAF / Binocular anpassen
+# Colors and fonts (dark, like the main window)
 # ------------------------------------------------------------
 THEME = {
-    "bg": "#161616",  # Hintergrund
-    "panel": "#1F1F1F",  # Felder
-    "line": "#2C2C2C",  # Rahmen
+    "bg": "#161616",  # background
+    "panel": "#1F1F1F",  # input fields
+    "line": "#2C2C2C",  # borders
     "text": "#E6E6E6",
     "dim": "#8A8A8A",
-    "accent": "#2F6FC4",  # Akzent (Buttons, Fortschritt)
+    "accent": "#2F6FC4",  # buttons, progress
     "accent_text": "#FFFFFF",
     "ok": "#7BD88F",
     "err": "#FF6B6B",
@@ -36,6 +41,7 @@ SETTINGS = os.path.join(APP_DIR, "settings.json")
 
 
 def load_settings():
+    """The settings shared with the main window, or {}."""
     try:
         with open(SETTINGS, encoding="utf-8") as f:
             return json.load(f)
@@ -44,15 +50,21 @@ def load_settings():
 
 
 def save_settings(d):
+    """Save settings. Merges into the existing file, so the main window's settings stay intact."""
     try:
+        merged = load_settings()
+        merged.update(d)
         os.makedirs(APP_DIR, exist_ok=True)
         with open(SETTINGS, "w", encoding="utf-8") as f:
-            json.dump(d, f, indent=2)
+            json.dump(merged, f, indent=2, ensure_ascii=False)
     except Exception:
         pass
 
 
 class App:
+    """The fallback window. The run happens in a thread; poll() moves its messages into the
+    window every 150 ms (Tk widgets may only be changed from the main thread)."""
+
     def __init__(self, root):
         self.root = root
         self.q = queue.Queue()
@@ -262,8 +274,10 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(100, self.poll)
 
-    # ---------- Bausteine ----------
+    # ---------- Building blocks ----------
+
     def _entry(self, parent, var, width=None):
+        """A dark text field."""
         T = THEME
         e = tk.Entry(
             parent,
@@ -282,6 +296,7 @@ class App:
         return e
 
     def _row(self, parent, r, label, var, cmd):
+        """Label, text field and "Choose …" button in one grid row (for the folders)."""
         T = THEME
         tk.Label(
             parent, text=label, bg=T["bg"], fg=T["dim"], font=(T["font"], 12), anchor="w", width=10
@@ -290,7 +305,7 @@ class App:
         self._button(parent, "Choose …", cmd).grid(row=r, column=2, padx=(10, 0))
 
     def _button(self, parent, text, cmd, primary=False):
-        # Label statt Button, weil macOS-Buttons keine eigenen Farben zulassen
+        """A button drawn as a Label, because macOS buttons in Tk ignore custom colors."""
         T = THEME
         bg = T["accent"] if primary else T["panel"]
         fg = T["accent_text"] if primary else T["text"]
@@ -311,9 +326,11 @@ class App:
         return b
 
     def _words(self, var):
+        """Comma or semicolon separated words from a text field."""
         return [w.strip() for w in var.get().replace(";", ",").split(",") if w.strip()]
 
     def _load_project(self, src):
+        """Fill the track filter fields with what was saved for this source folder."""
         p = self.projects.get(os.path.abspath(src) if src else "", {})
         self.keep_w.set(p.get("keep", ", ".join(config.KEEP_TRACKS)))
         self.drop_w.set(p.get("drop", ", ".join(config.IGNORE_TRACKS)))
@@ -322,6 +339,7 @@ class App:
         self.split.set(p.get("split", False))
 
     def _project_now(self):
+        """The track filter as it is in the fields now."""
         return {
             "keep": self.keep_w.get(),
             "drop": self.drop_w.get(),
@@ -331,11 +349,13 @@ class App:
         }
 
     def _apply_filter(self):
+        """Write the track filter into config."""
         config.KEEP_TRACKS = [w.lower() for w in self._words(self.keep_w)]
         config.IGNORE_TRACKS = [w.lower() for w in self._words(self.drop_w)]
         config.UNKNOWN_TRACKS = self.unknown.get()
 
     def scan(self):
+        """List all track names in the source with the filter's verdict (in the log)."""
         src = self.src.get().strip()
         if not os.path.isdir(src):
             self._write("Please choose a source folder first.", "err")
@@ -344,6 +364,7 @@ class App:
         self._write("Scanning track names (headers only) …", "dim")
 
         def work():
+            """Runs in a thread; reading thousands of headers can take a moment."""
             n, counts = fx_core.scan_tracks(src)
             self.q.put(("log", f"{n} files, {len(counts)} different track names:"))
             for name, c in counts:
@@ -355,6 +376,7 @@ class App:
         threading.Thread(target=work, daemon=True).start()
 
     def _set_fmt(self, v):
+        """Choose WAV or WavPack and highlight the chosen button."""
         T = THEME
         self.fmt.set(v)
         for k, b in self.fmt_btns.items():
@@ -362,28 +384,34 @@ class App:
             b.configure(bg=T["accent"] if on else T["panel"], fg=T["accent_text"] if on else T["text"])
 
     def _num(self, var, default):
+        """A number from a text field (a decimal comma is accepted), or default."""
         try:
             return float(var.get().replace(",", "."))
         except ValueError:
             return default
 
     def _pick_src(self):
+        """Choose the source folder and load its track filter."""
         self._pick(self.src, "Folder with the production sound")
         self._load_project(self.src.get())
 
     def _pick(self, var, title):
+        """Folder dialog into a text field."""
         d = filedialog.askdirectory(title=title, initialdir=var.get() or os.path.expanduser("~"))
         if d:
             var.set(d)
 
     def _write(self, text, tag=None):
+        """Append a line to the log (tag colors it: "err", "ok", "dim")."""
         self.log.configure(state="normal")
         self.log.insert("end", text + "\n", tag)
         self.log.see("end")
         self.log.configure(state="disabled")
 
-    # ---------- Ablauf ----------
+    # ---------- Run ----------
+
     def start(self):
+        """Start a run, or stop the running one (the same button)."""
         if self.worker and self.worker.is_alive():
             self.stop_flag = True
             self.status.configure(text="Stopping after this file …")
@@ -419,6 +447,7 @@ class App:
         self.worker.start()
 
     def _work(self, src, dst):
+        """The run (background thread); messages go through the queue."""
         try:
             if self.analyzer is None:
                 self.analyzer = fx_core.Analyzer(log=lambda m: self.q.put(("log", m)))
@@ -445,6 +474,7 @@ class App:
         self.q.put(("done", None))
 
     def poll(self):
+        """Move queued messages into the window: log lines, progress, end of run."""
         try:
             while True:
                 kind, val = self.q.get_nowait()
@@ -475,16 +505,19 @@ class App:
         self.root.after(150, self.poll)
 
     def open_dst(self):
+        """Open the destination folder in the Finder."""
         d = self.dst.get().strip()
         if os.path.isdir(d):
             subprocess.run(["open", d])
 
     def close(self):
+        """Closing the window stops the run after the current take."""
         self.stop_flag = True
         self.root.destroy()
 
 
 def main():
+    """Open the fallback window."""
     root = tk.Tk()
     App(root)
     root.mainloop()

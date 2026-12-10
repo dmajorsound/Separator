@@ -23,6 +23,7 @@ Builds come from GitHub Actions (`.github/workflows/build.yml`): every push to `
 | `wavio.py` | WAV/BWF/RF64 reading and writing, markers, fades, WavPack |
 | `ucs.py` | UCS categories, AudioSet mapping, German terms, file names, descriptions |
 | `metadata.py` | recorder metadata (bext, iXML, INFO), track filter |
+| `siblings.py` | mono files of the same take (boom and lavs as separate files) |
 | `analysis.py` | AI models (speech, sound classes, fingerprints) and per-take analysis |
 | `views.py` | data for the track view and the take list |
 | `files.py` | source files, drag and drop, done list, track-name scan |
@@ -34,7 +35,14 @@ Builds come from GitHub Actions (`.github/workflows/build.yml`): every push to `
 | `app.py`, `web/index.html` | main window |
 | `player.py` | preview playback |
 | `gui.py` | simple fallback window |
-| `main.py` | start and build self-test |
+| `updater.py` | update check and installer download from GitHub |
+| `main.py` | start and the build self-tests |
+
+## Code style
+- Every module starts with a description of what it does; every function says what it takes and returns.
+- Comments explain *why*, in full sentences, in American English. German appears only where it is content (markers, descriptions, keywords).
+- Python is formatted with `black -l 110`; the CSS and JavaScript in `web/index.html` with `prettier --print-width 110 --single-quote`.
+- Settings live only in `config.py`, each with a comment above it.
 
 ## Editions: one feature as its own app
 The same code builds three apps: **Separator** (both tabs, the release), **Separator FX** (FX Library only) and **Separator DX** (DX Delete only). A single-feature app does not contain the other feature's module, which helps to track down a bug.

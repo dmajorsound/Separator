@@ -1,7 +1,15 @@
 """Separator – UCS categories and names.
 
-The category tables (UCS CatIDs, AudioSet mapping, German terms, fine sub-labels) and everything
-that turns detected categories into a UCS file name, FX name and description.
+The tables:
+    LABELS         every category Separator knows, with English descriptions for CLAP
+    AUDIOSET_MAP   AudioSet class names (what AST hears) -> UCS CatID
+    UCS            CatID -> (category, subcategory)
+    DE_NAMES       German terms for markers, descriptions and keywords (never in file names)
+    SUBLABELS      fine sub-categories for the project sausages ("Wooden Doors", "Metal Doors" …)
+
+And the functions that turn detected categories into a UCS file name, FX name and description.
+UCS (Universal Category System) is the naming standard Soundminer, BaseHead and most sound
+libraries use: CatID_FXName_CreatorID_SourceID_UserNotes.
 """
 
 import os
@@ -10,8 +18,13 @@ import re
 import config as cfg
 from wavio import tc
 
+# ---------------------------------------------------------------------------
+# Tables
+# ---------------------------------------------------------------------------
+
 # Categories: (UCS CatID, Category, SubCategory, description for CLAP in English).
-# Several rows with the same CatID are allowed (= several descriptions).
+# Several rows with the same CatID are allowed (= several descriptions of one category).
+# Rows without a category (SPEECH) are only used for detection, never in a file name.
 LABELS = [
     ("SPEECH", "", "", "a person speaking"),
     ("SPEECH", "", "", "people talking in a conversation"),
@@ -166,9 +179,8 @@ AUDIOSET_MAP = {
 AMBIENCE_CATS = {c for c in AUDIOSET_MAP if c.startswith("AMB")}
 
 
+# CatID -> (Category, SubCategory), plus the fallback category for sounds nothing else fits.
 UCS = {c: (cat, sub) for c, cat, sub, _ in LABELS if cat}
-
-
 UCS[cfg.FALLBACK_CAT[0]] = cfg.FALLBACK_CAT[1:]
 
 
@@ -212,7 +224,26 @@ DE_NAMES = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Names and descriptions
+# ---------------------------------------------------------------------------
+
+
+def _ascii(s):
+    """Text -> ASCII bytes. German umlauts become ae/oe/ue/ss, other accents are dropped (é -> e)."""
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe"), ("Ü", "Ue"), ("ß", "ss")):
+        s = s.replace(a, b)
+    import unicodedata
+
+    s = unicodedata.normalize("NFKD", s)
+    return s.encode("ascii", "ignore")
+
+
 def _clean(s, maxlen=40):
+    """Text that is safe in a file name on every system, at most maxlen characters.
+
+    ASCII only, no underscores (they separate the UCS fields), cut at a word boundary.
+    """
     s = _ascii(str(s)).decode("ascii")
     s = re.sub(r"[^A-Za-z0-9 .()&+-]", "", s.replace("_", "-"))
     s = re.sub(r"\s+", " ", s).strip(" .-")
@@ -223,6 +254,8 @@ def _clean(s, maxlen=40):
 
 
 def _readable(catid):
+    """A readable English name for a CatID, used in FX names: "DOORWood" -> "Doors Wood",
+    "VOXScrm" -> "Screams", ambiences by their subcategory ("Traffic")."""
     cat, sub = UCS.get(catid, ("", ""))
     if cat == "AMBIENCE":
         return sub.title()
@@ -247,16 +280,24 @@ def _readable(catid):
 
 
 def ranking(runs):
-    """CatIDs ordered by weight; single sounds count 3x as much as ambiences"""
+    """CatIDs of a part, the most important first: by total length, single sounds count three times
+    as much as ambiences (a door in a room is a door file, not a room file)."""
     w = {}
     for r in runs:
-        for s, e, l, _ in r["events"]:
-            if l in UCS:
-                w[l] = w.get(l, 0) + (e - s) * (1 if l.startswith("AMB") else 3)
+        for s, e, label, _ in r["events"]:
+            if label in UCS:
+                w[label] = w.get(label, 0) + (e - s) * (1 if label.startswith("AMB") else 3)
     return [k for k, _ in sorted(w.items(), key=lambda kv: -kv[1])]
 
 
 def ucs_name(rank, meta, creator, part=""):
+    """UCS file name for a part -> (CatID, file name without extension, FX name).
+
+    CatID       the most important category
+    FX name     up to three readable category names, "Wild Track …" for wild tracks
+    Source ID   the project name (or config.SOURCE_ID)
+    User notes  scene and take (or the original file name), plus part (e.g. "-P2")
+    """
     catid = rank[0] if rank else cfg.FALLBACK_CAT[0]
     names = []
     for c in rank:
@@ -283,6 +324,11 @@ def ucs_name(rank, meta, creator, part=""):
 
 
 def description(rank, meta, kept_names, info):
+    """The description for bext, iXML and INFO.
+
+    English and German content first, then everything the recorder wrote (project, scene, take,
+    notes, comments, track names, date, original timecode and file), so nothing gets lost.
+    """
     parts = ["Set recording, dialogue removed."]
     if rank:
         parts.append("Contains: " + ", ".join(_readable(c) for c in rank) + ".")
@@ -311,16 +357,13 @@ def description(rank, meta, kept_names, info):
     return " ".join(parts) + " " + " | ".join(info_bits)
 
 
-def _ascii(s):
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe"), ("Ü", "Ue"), ("ß", "ss")):
-        s = s.replace(a, b)
-    import unicodedata
+# ---------------------------------------------------------------------------
+# Fine sub-categories for the project sausages
+# ---------------------------------------------------------------------------
 
-    s = unicodedata.normalize("NFKD", s)
-    return s.encode("ascii", "ignore")
-
-
-# Fine sub-categories per family for project sausages: (CatID, Category, SubCategory, FX name, description for CLAP)
+# Per family: (CatID, Category, SubCategory, FX name, description for CLAP).
+# The CLAP fingerprint of each region is compared with these descriptions; the closest one decides
+# which project sausage the region goes into.
 SUBLABELS = {
     "DOOR": [
         ("DOORWood", "DOORS", "WOOD", "Wooden Doors", "a wooden door opening or closing"),
@@ -410,6 +453,7 @@ SUBLABELS = {
 }
 
 
+# German terms for the fine sub-categories (markers and descriptions of the project sausages).
 DE_SUB = {
     "Wooden Doors": "Holztüren",
     "Metal Doors": "Metalltüren",
@@ -439,6 +483,7 @@ DE_SUB = {
 
 
 def family(catid):
+    """The SUBLABELS family of a CatID ("DOORWood" -> "DOOR"), or the CatID itself."""
     for k in SUBLABELS:
         if catid.startswith(k):
             return k
