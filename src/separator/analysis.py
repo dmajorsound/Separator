@@ -161,7 +161,9 @@ class Analyzer:
         # 2. The models, batch by batch.
         for b in range(0, len(todo), BATCH):
             batch = todo[b : b + BATCH]
-            feats = self.proc.feature_extractor([w for _, w in batch], sampling_rate=48000, return_tensors="pt")
+            feats = self.proc.feature_extractor(
+                [w for _, w in batch], sampling_rate=48000, return_tensors="pt"
+            )
 
             # CLAP fingerprints (always: they are needed for the project sausages).
             try:
@@ -328,7 +330,9 @@ def speech_regions(info, raw, an, path=None):
             return cache[key]
 
         if rw is None:
-            rw = np.memmap(p, dtype=np.uint8, mode="r", offset=inf.data_off, shape=(inf.n_frames * inf.block,))
+            rw = np.memmap(
+                p, dtype=np.uint8, mode="r", offset=inf.data_off, shape=(inf.n_frames * inf.block,)
+            )
 
         found = []
         for ch in range(inf.channels):
@@ -409,17 +413,12 @@ def smooth(pieces):
     out = list(pieces)
 
     for i in range(1, len(out) - 1):
-        (_, end0, label0, p0) = out[i - 1]
-        (start1, end1, label1, p1) = out[i]
-        (start2, _, label2, p2) = out[i + 1]
+        _, end0, label0, p0 = out[i - 1]
+        start1, end1, label1, p1 = out[i]
+        start2, _, label2, p2 = out[i + 1]
 
         touching = abs(end0 - start1) < 1e-6 and abs(end1 - start2) < 1e-6
-        if (
-            label0 == label2 != label1
-            and touching
-            and not ({label0, label1} & fixed)
-            and p1 < max(p0, p2)
-        ):
+        if label0 == label2 != label1 and touching and not ({label0, label1} & fixed) and p1 < max(p0, p2):
             out[i] = (start1, end1, label0, p1)
 
     return out

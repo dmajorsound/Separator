@@ -1,8 +1,8 @@
 """Separator – app entry point.
 
-    Separator                         opens the window (app.py)
-    Separator --selftest              build check: every package is bundled and the engine runs
-    Separator --update-test URL DIR   build check: downloads a released installer with the update code
+Separator                         opens the window (app.py)
+Separator --selftest              build check: every package is bundled and the engine runs
+Separator --update-test URL DIR   build check: downloads a released installer with the update code
 """
 
 import os
@@ -64,10 +64,12 @@ def selftest():
         device = "cpu"
 
         def vad(self, m):
+            """Speech with the real Silero model."""
             ts = get_speech_timestamps(torch.from_numpy(m), vad, sampling_rate=16000)
             return [(t["start"] / 16000, t["end"] / 16000) for t in ts]
 
         def classify(self, w):
+            """Every window is room tone, so something is always written."""
             self.last_emb = [None] * len(w)
             return [("AMBRoom", 0.9) for _ in w]
 
