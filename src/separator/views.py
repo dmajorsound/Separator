@@ -1,20 +1,30 @@
-"""Separator – data for the track view (waveform peaks, cut and kept parts, FX regions) and the
-header summary shown in the take list.
+"""Separator – data for the window.
+
+file_view()     the track view of one take: waveform peaks per track, which tracks are used,
+                which parts are kept and which sound regions were found
+file_summary()  the short header data shown in the take list (reads no audio)
+
+Both return plain dicts and lists, so they go to the web page as JSON unchanged.
 """
 
 import os
 
+from analysis import merge
+from metadata import classify_track, read_meta, select_channels
 from ucs import DE_NAMES
 from wavio import peaks, read_wav_info, tc
-from metadata import classify_track, read_meta, select_channels
-from analysis import merge
 
 
 def file_view(path, info, meta, raw, parts=None, rel=""):
-    """Everything the track view needs for one take"""
+    """Everything the track view needs for one take.
+
+    parts is what the feature would write (preview_parts); None means "not analysed yet", and the
+    view then shows only the waveforms.
+    """
     dur = info.n_frames / info.sr
     pk = peaks(raw, info)
     used = set(select_channels(meta["tracks"]))
+    # One lane per track. Files without track names use every track ("keep").
     lanes = []
     for i in range(len(pk)):
         name = meta["tracks"][i] or f"Track {i + 1}"
@@ -36,12 +46,13 @@ def file_view(path, info, meta, raw, parts=None, rel=""):
         "fx": [],
         "keep": [],
     }
+    # Kept parts (everything else is shown as cut) and the labelled sound regions.
     if parts is not None:
         for pt in parts:
             for sg in pt["segs"]:
                 v["keep"].append([round(sg["start"], 3), round(sg["end"], 3)])
-                for s, e, l, p in sg["events"]:
-                    v["fx"].append([round(s, 3), round(e, 3), l, DE_NAMES.get(l, l)])
+                for s, e, label, _ in sg["events"]:
+                    v["fx"].append([round(s, 3), round(e, 3), label, DE_NAMES.get(label, label)])
         v["keep"] = [list(x) for x in merge([tuple(k) for k in v["keep"]])]
     return v
 

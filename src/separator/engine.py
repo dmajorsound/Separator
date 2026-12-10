@@ -12,27 +12,30 @@ Feature modules are loaded only when used (feature()), so an app built with just
     after_run(dst, an, creator, log, on_event)  optional, runs once after all takes
 """
 
-import importlib
-
 import csv
+import importlib
 import os
 import time
 
 import numpy as np
 
 import config as cfg
-from wavio import read_wav_info, wavpack_bin
-from metadata import read_meta, select_channels
-from analysis import Analyzer, analyse
-from views import file_view
-from files import DONE_NAME, find_files, read_done
 import edition
+from analysis import Analyzer, analyse
+from files import DONE_NAME, find_files, read_done
+from metadata import read_meta, select_channels
+from views import file_view
+from wavio import read_wav_info, wavpack_bin
 
+# Mode -> module that implements it.
 FEATURE_MODULES = {"library": "fx_library", "dx": "dx_delete"}
 
 
 def feature(mode=None):
-    """The feature module for a mode ("library" or "dx"); refuses features this app was built without"""
+    """The feature module for a mode ("library" or "dx").
+
+    Raises an error for a feature this app was built without (see edition.py).
+    """
     mode = mode or cfg.MODE
     if mode not in edition.FEATURES:
         raise RuntimeError(f"This app was built without the {mode} feature")
@@ -40,7 +43,11 @@ def feature(mode=None):
 
 
 def preview(path, an=None, rel=""):
-    """Track view for one take: waveforms; with an analyzer also cuts and FX regions (writes nothing)"""
+    """Track view data for one take. Writes nothing.
+
+    Without an analyzer only the waveforms are shown; with one, also what would be cut and which
+    sound regions would be written.
+    """
     info = read_wav_info(path)
     meta = read_meta(info, path)
     raw = np.memmap(path, dtype=np.uint8, mode="r", offset=info.data_off, shape=(info.n_frames * info.block,))
@@ -82,6 +89,24 @@ def run(
     redo=False,
     mode=None,
 ):
+    """Process many takes with the active feature, one after the other.
+
+    src, dst      source and destination folder
+    files         the takes to process (default: every WAV/BWF below src)
+    only          relative paths: process only these (the selection in the take list)
+    limit         process only the first n files (test run), 0 = all
+    dry           analyse only, write nothing
+    redo          process takes again that are already in the done list
+    log           function for log lines
+    progress      progress(done, total)
+    stop          returns True when the user pressed Stop
+    on_event      on_event(kind, data) for the window: "start", "skip", "view", "done", "finished"
+    analyzer      an already loaded Analyzer (models load only once per app session)
+
+    All other arguments are the user's settings from the window; each one, when given, is written
+    into config before the run (None keeps the current value).
+    """
+    # --- 1. Settings from the window -> config ---
     if mode in ("library", "dx"):
         cfg.MODE = mode
     if min_level is not None:
@@ -117,6 +142,7 @@ def run(
         cfg.MAX_FILE_S = max(0.0, float(max_s))
     if cfg.MAX_FILE_S and cfg.MAX_FILE_S < cfg.MIN_FILE_S:
         cfg.MAX_FILE_S = cfg.MIN_FILE_S
+    # --- 2. Which files ---
     src, dst = os.path.abspath(src), os.path.abspath(dst)
     ev = on_event or (lambda kind, data: None)
     files = sorted(os.path.abspath(f) for f in files) if files is not None else find_files(src, dst)
@@ -133,6 +159,7 @@ def run(
     )
     if not files:
         return
+    # --- 3. Prepare: feature module, models, destination, done list, marker list ---
     feat = feature()  # the active feature module (FX Library or DX Delete)
     an = analyzer or Analyzer(log)
     os.makedirs(dst, exist_ok=True)
@@ -141,7 +168,9 @@ def run(
     done = set(read_done(dst))
     log_path = os.path.join(dst, "fx_marker_list.csv")
     new_log = not os.path.exists(log_path)
-    taken = set()
+    taken = set()  # output file names already used in this run (to number duplicates)
+
+    # The marker list (CSV) collects every region of every run in the destination.
     with open(log_path, "a", newline="", encoding="utf-8") as lf, open(
         done_path, "a", encoding="utf-8"
     ) as df:
@@ -156,10 +185,11 @@ def run(
                     "Confidence",
                     "Pos. original (s)",
                     "Timecode Original",
-                    "Pos. neues File (s)",
-                    "Dauer (s)",
+                    "Pos. new file (s)",
+                    "Duration (s)",
                 ]
             )
+        # --- 4. The takes, one after the other ---
         t0 = time.time()
         for i, path in enumerate(files, 1):
             if stop():
@@ -190,6 +220,7 @@ def run(
                     df.write(f"{rel}\t{status}\t{len(outs)}\n")
                     df.flush()
             except Exception as ex:
+                # One broken file must not stop a run over thousands of takes.
                 status, outs, msg = "error", [], f"ERROR: {ex}"
             lf.flush()
             log(f"[{i}/{len(files)}] {rel} {msg} ({time.time() - t:.0f}s)")
@@ -207,6 +238,7 @@ def run(
             )
         progress(len(files), len(files))
         ev("finished", {"log": log_path})
+    # --- 5. Once after all takes (FX Library: the project sausages) ---
     if hasattr(feat, "after_run") and not dry and not stop():
         try:
             feat.after_run(dst, an, creator, log, ev)

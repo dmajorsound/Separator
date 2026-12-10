@@ -33,6 +33,10 @@ def _key(info, meta):
 
 
 def _index(folder):
+    """Take keys and headers of all WAV files in one folder: ({path: key}, {path: (info, meta)}).
+
+    Cached until the folder's modification time changes (a file added or removed).
+    """
     try:
         mtime = os.path.getmtime(folder)
     except OSError:
@@ -43,13 +47,13 @@ def _index(folder):
     keys, heads = {}, {}
     for name in os.listdir(folder):
         p = os.path.join(folder, name)
-        if name.startswith(".") or not is_audio(p) or not os.path.isfile(p):
+        if name.startswith(".") or not is_audio(name) or not os.path.isfile(p):
             continue
         try:
             info = read_wav_info(p)
             meta = read_meta(info, p)
         except Exception:
-            continue
+            continue  # unreadable file: simply not a sibling
         k = _key(info, meta)
         if k:
             keys[p], heads[p] = k, (info, meta)

@@ -19,6 +19,7 @@ EDITIONS = {
 
 
 def _current():
+    """The edition key: from SEPARATOR_EDITION, else from edition.txt, else "full"."""
     key = os.environ.get("SEPARATOR_EDITION", "").strip().lower()
     if not key:
         here = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
