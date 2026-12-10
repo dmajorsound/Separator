@@ -1,7 +1,11 @@
 """Separator – production sound metadata.
 
-Reads what the recorder wrote (bext, iXML, RIFF INFO: project, scene, take, notes, track names),
-decides which tracks to use (track filter) and writes updated bext / iXML / INFO chunks.
+Reads what the recorder wrote into the file (bext, iXML, RIFF INFO: project, scene, take, notes,
+track names), decides which tracks are used (the track filter) and builds the updated bext, iXML
+and INFO chunks for the files Separator writes.
+
+Where the same value appears in several chunks, iXML wins over bext, because recorders write it
+more completely there.
 """
 
 import os
@@ -14,12 +18,29 @@ from ucs import _ascii
 from wavio import _chunk
 
 
+# ---------------------------------------------------------------------------
+# Reading
+# ---------------------------------------------------------------------------
+
+
 def _tag(xml, name):
+    """Text of the first <name>…</name> element in an XML string, inner tags removed ("" if absent).
+
+    A regular expression is enough here and, unlike an XML parser, does not fail on the slightly
+    broken iXML some recorders write.
+    """
     m = re.search(rf"<{name}>(.*?)</{name}>", xml, re.S | re.I)
     return re.sub(r"<[^>]+>", " ", m.group(1)).strip() if m else ""
 
 
 def read_meta(info, path):
+    """Everything Separator needs to know about a take, as a dict.
+
+    Keys: file, tracks (one name or None per channel), free (free text lines), and when present
+    project, scene, take, tape, note, circled, originator, date, time, wild_track.
+    "wild" is True when the take is a wild track (iXML flag or one of config.WILD_PATTERNS in
+    scene, take, note, comments or file name).
+    """
     m = {"file": os.path.basename(path), "tracks": [None] * info.channels, "free": []}
     # bext description lines (sSCENE=…, sTRK1=…) and free text
     if info.bext and len(info.bext) >= 602:
@@ -57,21 +78,43 @@ def read_meta(info, path):
             name = _tag(t, "NAME")
             if idx.isdigit() and 0 < int(idx) <= info.channels and name:
                 m["tracks"][int(idx) - 1] = name
-    # RIFF LIST INFO comments
+    # RIFF LIST INFO: comment, title and subject often carry the sound recorder's notes
     for k in ("ICMT", "INAM", "ISBJ"):
         if info.list_info.get(k):
             m["free"].append(info.list_info[k])
-    text = " ".join([m.get("note", ""), m.get("scene", ""), m.get("take", ""), " ".join(m["free"]),
-                     os.path.splitext(m["file"])[0]])
-    m["wild"] = m.get("wild_track", "").upper() == "TRUE" or any(re.search(p, text) for p in cfg.WILD_PATTERNS)
+    # Wild track? Look at every text field at once.
+    text = " ".join(
+        [
+            m.get("note", ""),
+            m.get("scene", ""),
+            m.get("take", ""),
+            " ".join(m["free"]),
+            os.path.splitext(m["file"])[0],
+        ]
+    )
+    m["wild"] = m.get("wild_track", "").upper() == "TRUE" or any(
+        re.search(p, text) for p in cfg.WILD_PATTERNS
+    )
     return m
 
 
+# ---------------------------------------------------------------------------
+# Track filter
+# ---------------------------------------------------------------------------
+
+
 def _tokens(name):
+    """Words of a track name in lower case: "Boom_2 MKH" -> ["boom", "mkh"]"""
     return re.findall(r"[a-z]+", (name or "").lower())
 
 
 def _match(tokens, words):
+    """True when a word of the track name equals a filter word.
+
+    Filter words longer than three letters also match the start of a word ("atmo" matches
+    "atmos", "plant" matches "plants"). Shorter ones must match exactly, so "mix" does not catch
+    "mixer" by accident.
+    """
     return any(t == w or (len(w) > 3 and t.startswith(w)) for t in tokens for w in words)
 
 
@@ -99,40 +142,64 @@ def select_channels(tracks):
     return keep if keep else unknown
 
 
+# ---------------------------------------------------------------------------
+# Writing
+# ---------------------------------------------------------------------------
+
+
 def new_bext(old, new_time_ref, desc, note):
+    """A bext chunk for a written file.
+
+    old           the source file's bext chunk (copied, so originator, date etc. stay), or None
+    new_time_ref  start of the written file in samples since midnight (the timecode)
+    desc          new description, or None to keep the recorder's own (DX Delete)
+    note          one line added to the coding history, e.g. "Separator: dialogue cut"
+    """
     if old and len(old) >= 602:
         head = bytearray(old[:602])
         history = old[602:].rstrip(b"\0")
     else:
         head = bytearray(602)
-        struct.pack_into("<H", head, 346, 1)
+        struct.pack_into("<H", head, 346, 1)  # bext version 1
         history = b""
     if desc is not None:
         head[0:256] = _ascii(desc)[:255].ljust(256, b"\0")
-    struct.pack_into("<Q", head, 338, new_time_ref)
+    struct.pack_into("<Q", head, 338, new_time_ref)  # TimeReference at byte 338
     history += _ascii(note) + b"\r\n"
     return bytes(head) + history
 
 
 def new_ixml(old, new_time_ref, kept, tracks, user):
+    """An iXML chunk for a written file, built from the source file's iXML.
+
+    old           the source file's iXML (bytes) or None
+    new_time_ref  start of the written file in samples since midnight
+    kept          indices of the source tracks that are written, in order
+    tracks        all source track names
+    user          UCS fields for the USER block (FX Library), or None to keep the recorder's own
+                  USER block (DX Delete)
+    """
     if old:
         txt = old.decode("utf-8", "replace")
     else:
         txt = '<?xml version="1.0" encoding="UTF-8"?>\n<BWFXML><IXML_VERSION>2.10</IXML_VERSION></BWFXML>'
+    # The timestamp is stored as two 32-bit halves.
     lo, hi = new_time_ref & 0xFFFFFFFF, new_time_ref >> 32
     txt = re.sub(r"(<TIMESTAMP_SAMPLES_SINCE_MIDNIGHT_LO>)\d+", rf"\g<1>{lo}", txt)
     txt = re.sub(r"(<TIMESTAMP_SAMPLES_SINCE_MIDNIGHT_HI>)\d+", rf"\g<1>{hi}", txt)
     # track list = the tracks that are written
     tl = "<TRACK_LIST><TRACK_COUNT>%d</TRACK_COUNT>" % len(kept)
     for n, i in enumerate(kept, 1):
-        tl += ("<TRACK><CHANNEL_INDEX>%d</CHANNEL_INDEX><INTERLEAVE_INDEX>%d</INTERLEAVE_INDEX>"
-               "<NAME>%s</NAME></TRACK>") % (n, n, escape(tracks[i] or f"Track {i + 1}"))
+        tl += (
+            "<TRACK><CHANNEL_INDEX>%d</CHANNEL_INDEX><INTERLEAVE_INDEX>%d</INTERLEAVE_INDEX>"
+            "<NAME>%s</NAME></TRACK>"
+        ) % (n, n, escape(tracks[i] or f"Track {i + 1}"))
     tl += "</TRACK_LIST>"
     if re.search(r"<TRACK_LIST>.*?</TRACK_LIST>", txt, re.S):
         txt = re.sub(r"<TRACK_LIST>.*?</TRACK_LIST>", lambda _: tl, txt, count=1, flags=re.S)
     else:
         txt = txt.replace("</BWFXML>", tl + "</BWFXML>")
-    if user is None:                     # DX Delete: keep the recorder's own USER block
+    if user is None:  # DX Delete: keep the recorder's own USER block
         return txt.encode("utf-8")
     # UCS fields in the USER block (read by Soundminer and BaseHead)
     ub = "<USER>" + "".join(f"<{k}>{escape(v)}</{k}>" for k, v in user.items()) + "</USER>"
@@ -142,6 +209,7 @@ def new_ixml(old, new_time_ref, kept, tracks, user):
 
 
 def list_info(items):
+    """A RIFF LIST/INFO chunk from {four-letter key: text}, e.g. {"ICMT": "…", "INAM": "…"}"""
     body = b"INFO"
     for k, v in items.items():
         body += _chunk(k.encode("ascii"), v.encode("utf-8") + b"\0")

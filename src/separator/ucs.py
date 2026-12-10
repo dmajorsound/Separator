@@ -10,48 +10,47 @@ import re
 import config as cfg
 from wavio import tc
 
-
 # Categories: (UCS CatID, Category, SubCategory, description for CLAP in English).
 # Several rows with the same CatID are allowed (= several descriptions).
 LABELS = [
-    ("SPEECH",    "",               "",          "a person speaking"),
-    ("SPEECH",    "",               "",          "people talking in a conversation"),
-    ("SPEECH",    "",               "",          "a man talking"),
-    ("SPEECH",    "",               "",          "a woman talking"),
-    ("SPEECH",    "",               "",          "someone shouting words"),
-    ("AMBRoom",   "AMBIENCE",       "ROOM TONE", "quiet indoor room tone"),
-    ("AMBUrbn",   "AMBIENCE",       "URBAN",     "outdoor ambience with distant city noise"),
-    ("AMBTraf",   "AMBIENCE",       "TRAFFIC",   "city traffic noise"),
-    ("VEHBy",     "VEHICLES",       "BY",        "a car driving by"),
-    ("VEHCar",    "VEHICLES",       "CAR",       "a car engine idling or starting"),
-    ("VEHDoor",   "VEHICLES",       "DOOR",      "a car door opening or slamming"),
-    ("DOORMisc",  "DOORS",          "MISC",      "a door opening or closing"),
-    ("DOORKnck",  "DOORS",          "KNOCK",     "knocking on a door"),
-    ("FEETHmn",   "FOOTSTEPS",      "HUMAN",     "footsteps walking"),
-    ("CLOTHMvmt", "CLOTH",          "MOVEMENT",  "clothes rustling and body movement"),
-    ("TOOLHand",  "TOOLS",          "HAND",      "hammering and hand tools"),
-    ("FGHTImpt",  "FIGHT",          "IMPACT",    "punches and fighting, bodies hitting"),
-    ("WATRSplsh", "WATER",          "SPLASH",    "water splashing, someone swimming"),
-    ("WATRFlow",  "WATER",          "FLOW",      "water running from a tap"),
-    ("HMNBrth",   "HUMAN",          "BREATH",    "heavy breathing"),
-    ("HMNSnor",   "HUMAN",          "SNORE",     "someone sleeping and snoring"),
-    ("FOODTware", "FOOD & DRINK",   "TABLEWARE", "dishes and cups clattering"),
-    ("OBJMisc",   "OBJECTS",        "MISC",      "objects being handled and put down"),
-    ("PAPRHndl",  "PAPER",          "HANDLE",    "paper rustling"),
-    ("GLASBrk",   "GLASS",          "BREAK",     "glass breaking"),
-    ("COMTelph",  "COMMUNICATIONS", "TELEPHONE", "a telephone ringing"),
-    ("BIRDMisc",  "BIRDS",          "MISC",      "birds chirping"),
-    ("ANMLDog",   "ANIMALS",        "DOG",       "a dog barking"),
-    ("WIND",      "WIND",           "GENERAL",   "wind blowing"),
-    ("RAIN",      "RAIN",           "GENERAL",   "rain falling"),
-    ("MUSCMisc",  "MUSICAL",        "MISC",      "music playing"),
-    ("VOXScrm",   "VOICES",         "SCREAM",    "a person screaming or yelling"),
-    ("VOXCry",    "VOICES",         "CRY",       "a person crying or sobbing"),
-    ("VOXLaff",   "VOICES",         "LAUGH",     "people laughing"),
-    ("VOXEfrt",   "VOICES",         "EFFORT",    "grunts, groans and gasps of effort"),
-    ("HMNCough",  "HUMAN",          "COUGH",     "someone coughing or clearing the throat"),
-    ("HMNSneez",  "HUMAN",          "SNEEZE",    "someone sneezing"),
-    ("HMNSniff",  "HUMAN",          "SNIFF",     "someone sniffing"),
+    ("SPEECH", "", "", "a person speaking"),
+    ("SPEECH", "", "", "people talking in a conversation"),
+    ("SPEECH", "", "", "a man talking"),
+    ("SPEECH", "", "", "a woman talking"),
+    ("SPEECH", "", "", "someone shouting words"),
+    ("AMBRoom", "AMBIENCE", "ROOM TONE", "quiet indoor room tone"),
+    ("AMBUrbn", "AMBIENCE", "URBAN", "outdoor ambience with distant city noise"),
+    ("AMBTraf", "AMBIENCE", "TRAFFIC", "city traffic noise"),
+    ("VEHBy", "VEHICLES", "BY", "a car driving by"),
+    ("VEHCar", "VEHICLES", "CAR", "a car engine idling or starting"),
+    ("VEHDoor", "VEHICLES", "DOOR", "a car door opening or slamming"),
+    ("DOORMisc", "DOORS", "MISC", "a door opening or closing"),
+    ("DOORKnck", "DOORS", "KNOCK", "knocking on a door"),
+    ("FEETHmn", "FOOTSTEPS", "HUMAN", "footsteps walking"),
+    ("CLOTHMvmt", "CLOTH", "MOVEMENT", "clothes rustling and body movement"),
+    ("TOOLHand", "TOOLS", "HAND", "hammering and hand tools"),
+    ("FGHTImpt", "FIGHT", "IMPACT", "punches and fighting, bodies hitting"),
+    ("WATRSplsh", "WATER", "SPLASH", "water splashing, someone swimming"),
+    ("WATRFlow", "WATER", "FLOW", "water running from a tap"),
+    ("HMNBrth", "HUMAN", "BREATH", "heavy breathing"),
+    ("HMNSnor", "HUMAN", "SNORE", "someone sleeping and snoring"),
+    ("FOODTware", "FOOD & DRINK", "TABLEWARE", "dishes and cups clattering"),
+    ("OBJMisc", "OBJECTS", "MISC", "objects being handled and put down"),
+    ("PAPRHndl", "PAPER", "HANDLE", "paper rustling"),
+    ("GLASBrk", "GLASS", "BREAK", "glass breaking"),
+    ("COMTelph", "COMMUNICATIONS", "TELEPHONE", "a telephone ringing"),
+    ("BIRDMisc", "BIRDS", "MISC", "birds chirping"),
+    ("ANMLDog", "ANIMALS", "DOG", "a dog barking"),
+    ("WIND", "WIND", "GENERAL", "wind blowing"),
+    ("RAIN", "RAIN", "GENERAL", "rain falling"),
+    ("MUSCMisc", "MUSICAL", "MISC", "music playing"),
+    ("VOXScrm", "VOICES", "SCREAM", "a person screaming or yelling"),
+    ("VOXCry", "VOICES", "CRY", "a person crying or sobbing"),
+    ("VOXLaff", "VOICES", "LAUGH", "people laughing"),
+    ("VOXEfrt", "VOICES", "EFFORT", "grunts, groans and gasps of effort"),
+    ("HMNCough", "HUMAN", "COUGH", "someone coughing or clearing the throat"),
+    ("HMNSneez", "HUMAN", "SNEEZE", "someone sneezing"),
+    ("HMNSniff", "HUMAN", "SNIFF", "someone sniffing"),
 ]
 
 
@@ -60,8 +59,17 @@ VOCAL_CATS = {"VOXScrm", "VOXCry", "VOXLaff", "VOXEfrt"}
 
 # AudioSet class (exact name, lower case) -> CatID. Classes not listed here are ignored.
 AUDIOSET_MAP = {
-    "SPEECH": ["speech", "male speech, man speaking", "female speech, woman speaking", "child speech, kid speaking",
-               "conversation", "narration, monologue", "babbling", "whispering", "speech synthesizer"],
+    "SPEECH": [
+        "speech",
+        "male speech, man speaking",
+        "female speech, woman speaking",
+        "child speech, kid speaking",
+        "conversation",
+        "narration, monologue",
+        "babbling",
+        "whispering",
+        "speech synthesizer",
+    ],
     "VOXScrm": ["screaming", "shout", "yell", "bellow", "children shouting", "whoop", "battle cry"],
     "VOXCry": ["crying, sobbing", "baby cry, infant cry", "whimper", "wail, moan"],
     "VOXLaff": ["laughter", "baby laughter", "giggle", "snicker", "belly laugh", "chuckle, chortle"],
@@ -77,25 +85,76 @@ AUDIOSET_MAP = {
     "FEETHmn": ["walk, footsteps", "run", "shuffle"],
     "CLOTHMvmt": ["rustle", "zipper (clothing)"],
     "VEHBy": ["car passing by", "vehicle"],
-    "VEHCar": ["car", "engine", "idling", "engine starting", "accelerating, revving, vroom", "vehicle horn, car horn, honking",
-               "motor vehicle (road)", "truck", "bus", "motorcycle"],
+    "VEHCar": [
+        "car",
+        "engine",
+        "idling",
+        "engine starting",
+        "accelerating, revving, vroom",
+        "vehicle horn, car horn, honking",
+        "motor vehicle (road)",
+        "truck",
+        "bus",
+        "motorcycle",
+    ],
     "AMBTraf": ["traffic noise, roadway noise"],
     "AMBUrbn": ["outside, urban or manmade"],
-    "AMBRoom": ["inside, small room", "inside, large room or hall", "inside, public space", "hum", "air conditioning",
-                "mechanical fan"],
+    "AMBRoom": [
+        "inside, small room",
+        "inside, large room or hall",
+        "inside, public space",
+        "hum",
+        "air conditioning",
+        "mechanical fan",
+    ],
     "AMBMisc": ["outside, rural or natural"],
-    "TOOLHand": ["hammer", "sawing", "drill", "power tool", "tools", "jackhammer", "ratchet, pawl", "filing (rasp)",
-                 "sanding"],
+    "TOOLHand": [
+        "hammer",
+        "sawing",
+        "drill",
+        "power tool",
+        "tools",
+        "jackhammer",
+        "ratchet, pawl",
+        "filing (rasp)",
+        "sanding",
+    ],
     "WATRSplsh": ["splash, splatter", "waves, surf", "slosh"],
-    "WATRFlow": ["water", "water tap, faucet", "sink (filling or washing)", "bathtub (filling or washing)",
-                 "toilet flush", "stream", "pour", "drip", "fill (with liquid)", "trickle, dribble", "gurgling"],
+    "WATRFlow": [
+        "water",
+        "water tap, faucet",
+        "sink (filling or washing)",
+        "bathtub (filling or washing)",
+        "toilet flush",
+        "stream",
+        "pour",
+        "drip",
+        "fill (with liquid)",
+        "trickle, dribble",
+        "gurgling",
+    ],
     "FOODTware": ["dishes, pots, and pans", "cutlery, silverware", "chopping (food)", "frying (food)"],
-    "OBJMisc": ["thump, thud", "clatter", "keys jangling", "drawer open or close", "coin (dropping)", "scissors",
-                "typing", "computer keyboard"],
+    "OBJMisc": [
+        "thump, thud",
+        "clatter",
+        "keys jangling",
+        "drawer open or close",
+        "coin (dropping)",
+        "scissors",
+        "typing",
+        "computer keyboard",
+    ],
     "PAPRHndl": ["crumpling, crinkling", "tearing"],
     "GLASBrk": ["shatter", "breaking", "glass", "chink, clink"],
     "COMTelph": ["telephone", "telephone bell ringing", "ringtone", "telephone dialing, dtmf", "dial tone"],
-    "BIRDMisc": ["bird", "bird vocalization, bird call, bird song", "chirp, tweet", "pigeon, dove", "crow", "caw"],
+    "BIRDMisc": [
+        "bird",
+        "bird vocalization, bird call, bird song",
+        "chirp, tweet",
+        "pigeon, dove",
+        "crow",
+        "caw",
+    ],
     "ANMLDog": ["dog", "bark", "yip", "howl", "bow-wow", "growling", "whimper (dog)"],
     "WIND": ["wind", "rustling leaves", "wind noise (microphone)"],
     "RAIN": ["rain", "raindrop", "rain on surface", "thunderstorm", "thunder"],
@@ -115,16 +174,41 @@ UCS[cfg.FALLBACK_CAT[0]] = cfg.FALLBACK_CAT[1:]
 
 # German terms: used in markers, descriptions and keywords, never in file names
 DE_NAMES = {
-    "AMBRoom": "Raumton", "AMBUrbn": "Stadt-Atmo", "AMBTraf": "Verkehr", "AMBMisc": "Atmo",
-    "VEHBy": "Auto-Vorbeifahrt", "VEHCar": "Automotor", "VEHDoor": "Autotür",
-    "DOORMisc": "Tür", "DOORKnck": "Klopfen", "FEETHmn": "Schritte",
-    "CLOTHMvmt": "Kleidung/Bewegung", "TOOLHand": "Hämmern/Werkzeug", "FGHTImpt": "Kampf/Schläge",
-    "WATRSplsh": "Wasser/Schwimmen", "WATRFlow": "Wasser fließend", "HMNBrth": "Atmen",
-    "HMNSnor": "Schnarchen/Schlafen", "FOODTware": "Geschirr", "OBJMisc": "Gegenstände",
-    "PAPRHndl": "Papier", "GLASBrk": "Glasbruch", "COMTelph": "Telefon", "BIRDMisc": "Vögel",
-    "ANMLDog": "Hund", "WIND": "Wind", "RAIN": "Regen", "MUSCMisc": "Musik", "MISC": "unklar",
-    "VOXScrm": "Schreie", "VOXCry": "Weinen", "VOXLaff": "Lachen", "VOXEfrt": "Stöhnen/Keuchen",
-    "HMNCough": "Husten/Räuspern", "HMNSneez": "Niesen", "HMNSniff": "Schniefen",
+    "AMBRoom": "Raumton",
+    "AMBUrbn": "Stadt-Atmo",
+    "AMBTraf": "Verkehr",
+    "AMBMisc": "Atmo",
+    "VEHBy": "Auto-Vorbeifahrt",
+    "VEHCar": "Automotor",
+    "VEHDoor": "Autotür",
+    "DOORMisc": "Tür",
+    "DOORKnck": "Klopfen",
+    "FEETHmn": "Schritte",
+    "CLOTHMvmt": "Kleidung/Bewegung",
+    "TOOLHand": "Hämmern/Werkzeug",
+    "FGHTImpt": "Kampf/Schläge",
+    "WATRSplsh": "Wasser/Schwimmen",
+    "WATRFlow": "Wasser fließend",
+    "HMNBrth": "Atmen",
+    "HMNSnor": "Schnarchen/Schlafen",
+    "FOODTware": "Geschirr",
+    "OBJMisc": "Gegenstände",
+    "PAPRHndl": "Papier",
+    "GLASBrk": "Glasbruch",
+    "COMTelph": "Telefon",
+    "BIRDMisc": "Vögel",
+    "ANMLDog": "Hund",
+    "WIND": "Wind",
+    "RAIN": "Regen",
+    "MUSCMisc": "Musik",
+    "MISC": "unklar",
+    "VOXScrm": "Schreie",
+    "VOXCry": "Weinen",
+    "VOXLaff": "Lachen",
+    "VOXEfrt": "Stöhnen/Keuchen",
+    "HMNCough": "Husten/Räuspern",
+    "HMNSneez": "Niesen",
+    "HMNSniff": "Schniefen",
 }
 
 
@@ -133,7 +217,7 @@ def _clean(s, maxlen=40):
     s = re.sub(r"[^A-Za-z0-9 .()&+-]", "", s.replace("_", "-"))
     s = re.sub(r"\s+", " ", s).strip(" .-")
     if len(s) > maxlen:
-        cut = s[:maxlen + 1].rsplit(" ", 1)[0] if " " in s[:maxlen + 1] else s[:maxlen]
+        cut = s[: maxlen + 1].rsplit(" ", 1)[0] if " " in s[: maxlen + 1] else s[:maxlen]
         s = cut
     return s[:maxlen].strip(" .-")
 
@@ -142,13 +226,24 @@ def _readable(catid):
     cat, sub = UCS.get(catid, ("", ""))
     if cat == "AMBIENCE":
         return sub.title()
-    nice = {"VOXScrm": "Screams", "VOXCry": "Crying", "VOXLaff": "Laughter", "VOXEfrt": "Vocal Efforts",
-            "HMNCough": "Coughs", "HMNSneez": "Sneezes", "HMNSniff": "Sniffs", "HMNBrth": "Breaths",
-            "HMNSnor": "Snores"}
+    nice = {
+        "VOXScrm": "Screams",
+        "VOXCry": "Crying",
+        "VOXLaff": "Laughter",
+        "VOXEfrt": "Vocal Efforts",
+        "HMNCough": "Coughs",
+        "HMNSneez": "Sneezes",
+        "HMNSniff": "Sniffs",
+        "HMNBrth": "Breaths",
+        "HMNSnor": "Snores",
+    }
     if catid in nice:
         return nice[catid]
-    return cat.title() if sub in ("MISC", "GENERAL", "HUMAN", "HAND", "IMPACT", "") else \
-        f"{cat.title()} {sub.title()}"
+    return (
+        cat.title()
+        if sub in ("MISC", "GENERAL", "HUMAN", "HAND", "IMPACT", "")
+        else f"{cat.title()} {sub.title()}"
+    )
 
 
 def ranking(runs):
@@ -173,8 +268,14 @@ def ucs_name(rank, meta, creator, part=""):
     fx = ("Wild Track " if meta["wild"] else "") + (" ".join(names) or "Set Ambience")
     source = _clean(meta.get("project") or cfg.SOURCE_ID, 24).replace(" ", "")
     if meta.get("scene") or meta.get("take"):
-        notes = "-".join(p for p in (f"Sc{meta.get('scene', '')}" if meta.get("scene") else "",
-                                     f"Tk{meta.get('take', '')}" if meta.get("take") else "") if p)
+        notes = "-".join(
+            p
+            for p in (
+                f"Sc{meta.get('scene', '')}" if meta.get("scene") else "",
+                f"Tk{meta.get('take', '')}" if meta.get("take") else "",
+            )
+            if p
+        )
     else:
         notes = os.path.splitext(meta["file"])[0]
     notes = _clean(notes, 30).replace(" ", "") + part
@@ -211,10 +312,10 @@ def description(rank, meta, kept_names, info):
 
 
 def _ascii(s):
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe"),
-                 ("Ü", "Ue"), ("ß", "ss")):
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe"), ("Ü", "Ue"), ("ß", "ss")):
         s = s.replace(a, b)
     import unicodedata
+
     s = unicodedata.normalize("NFKD", s)
     return s.encode("ascii", "ignore")
 
@@ -227,7 +328,13 @@ SUBLABELS = {
         ("DOORGlas", "DOORS", "GLASS", "Glass Doors", "a glass door opening or closing"),
         ("DOORCreak", "DOORS", "CREAK", "Creaking Doors", "a creaking squeaky door"),
         ("DOORSlid", "DOORS", "SLIDING", "Sliding Doors", "a sliding door"),
-        ("DOORHdwr", "DOORS", "HARDWARE", "Door Handles and Locks", "a door handle and a key turning in a lock"),
+        (
+            "DOORHdwr",
+            "DOORS",
+            "HARDWARE",
+            "Door Handles and Locks",
+            "a door handle and a key turning in a lock",
+        ),
         ("DOORKnck", "DOORS", "KNOCK", "Door Knocks", "knocking on a door"),
     ],
     "FEET": [
@@ -303,16 +410,32 @@ SUBLABELS = {
 }
 
 
-DE_SUB = {"Wooden Doors": "Holztüren", "Metal Doors": "Metalltüren", "Glass Doors": "Glastüren",
-          "Creaking Doors": "knarzende Türen", "Sliding Doors": "Schiebetüren",
-          "Door Handles and Locks": "Türklinken und Schlösser", "Door Knocks": "Klopfen",
-          "Footsteps Wood": "Schritte Holz", "Footsteps Concrete": "Schritte Beton",
-          "Footsteps Gravel": "Schritte Kies", "Footsteps Carpet": "Schritte Teppich",
-          "Footsteps Heels": "Schritte Absätze", "Footsteps Stairs": "Schritte Stiegen",
-          "Footsteps Running": "Laufen", "Room Tone": "Raumton", "Office": "Büro-Atmo",
-          "Restaurant": "Restaurant-Atmo", "City": "Stadt-Atmo", "Traffic": "Verkehr",
-          "Suburban": "Vorstadt-Atmo", "Park": "Park-Atmo", "Forest": "Wald-Atmo",
-          "Countryside": "Land-Atmo", "Industrial": "Industrie-Atmo"}
+DE_SUB = {
+    "Wooden Doors": "Holztüren",
+    "Metal Doors": "Metalltüren",
+    "Glass Doors": "Glastüren",
+    "Creaking Doors": "knarzende Türen",
+    "Sliding Doors": "Schiebetüren",
+    "Door Handles and Locks": "Türklinken und Schlösser",
+    "Door Knocks": "Klopfen",
+    "Footsteps Wood": "Schritte Holz",
+    "Footsteps Concrete": "Schritte Beton",
+    "Footsteps Gravel": "Schritte Kies",
+    "Footsteps Carpet": "Schritte Teppich",
+    "Footsteps Heels": "Schritte Absätze",
+    "Footsteps Stairs": "Schritte Stiegen",
+    "Footsteps Running": "Laufen",
+    "Room Tone": "Raumton",
+    "Office": "Büro-Atmo",
+    "Restaurant": "Restaurant-Atmo",
+    "City": "Stadt-Atmo",
+    "Traffic": "Verkehr",
+    "Suburban": "Vorstadt-Atmo",
+    "Park": "Park-Atmo",
+    "Forest": "Wald-Atmo",
+    "Countryside": "Land-Atmo",
+    "Industrial": "Industrie-Atmo",
+}
 
 
 def family(catid):

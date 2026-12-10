@@ -4,7 +4,6 @@ Falls back to the simple Tk window (gui.py) when pywebview is missing."""
 import os
 import sys
 import json
-import re
 import time
 import threading
 import subprocess
@@ -48,7 +47,7 @@ class Api:
         self._dl = updater.Download()
         self._settings = load_settings()
         self._lock = threading.Lock()
-        self._events = []          # (seq, kind, data)
+        self._events = []  # (seq, kind, data)
         self._seq = 0
         self._view = None
         self._view_seq = 0
@@ -61,7 +60,7 @@ class Api:
         self._secs_done = 0.0
         self._durs = {}
         self._player = player.Player()
-        self._player.device_name = self._settings.get("audio_device", "")   # "" = system default
+        self._player.device_name = self._settings.get("audio_device", "")  # "" = system default
 
     # ---------- intern ----------
     def _push(self, kind, data):
@@ -94,18 +93,26 @@ class Api:
         return {
             "version": VERSION,
             "edition": {"key": edition.KEY, "name": edition.NAME, "features": edition.FEATURES},
-            "src": s.get("src", ""), "dst": s.get("dst", ""),
+            "src": s.get("src", ""),
+            "dst": s.get("dst", ""),
             "items": [p for p in s.get("items", []) if os.path.isfile(p)],
             "opts": {
-                "creator": s.get("creator", config.CREATOR_ID), "fmt": s.get("fmt", "wav"),
-                "min_s": s.get("min_s", config.MIN_FILE_S), "max_s": s.get("max_s", config.MAX_FILE_S),
-                "test": s.get("test", True), "theme": s.get("theme", "dark"),
+                "creator": s.get("creator", config.CREATOR_ID),
+                "fmt": s.get("fmt", "wav"),
+                "min_s": s.get("min_s", config.MIN_FILE_S),
+                "max_s": s.get("max_s", config.MAX_FILE_S),
+                "test": s.get("test", True),
+                "theme": s.get("theme", "dark"),
                 "audio_device": s.get("audio_device", ""),
                 "mode": mode,
-                "min_level": s.get("min_level", config.MIN_LEVEL_DBFS), "vocal": s.get("vocal", config.VOCAL_MODE),
-                "gap_s": s.get("gap_s", config.GAP_S), "group": s.get("group", config.GROUP_BY_CAT),
-                "bundle": s.get("bundle", config.BUNDLE_AFTER_RUN), "wild": s.get("wild", config.WILD_CONTINUOUS),
-                "diag": s.get("diag", config.DIAGNOSTICS), "siblings": s.get("siblings", config.USE_SIBLINGS),
+                "min_level": s.get("min_level", config.MIN_LEVEL_DBFS),
+                "vocal": s.get("vocal", config.VOCAL_MODE),
+                "gap_s": s.get("gap_s", config.GAP_S),
+                "group": s.get("group", config.GROUP_BY_CAT),
+                "bundle": s.get("bundle", config.BUNDLE_AFTER_RUN),
+                "wild": s.get("wild", config.WILD_CONTINUOUS),
+                "diag": s.get("diag", config.DIAGNOSTICS),
+                "siblings": s.get("siblings", config.USE_SIBLINGS),
             },
             "filter": self.project_filter(s.get("src", "")),
             "wavpack": bool(fx_core.wavpack_bin()),
@@ -117,14 +124,30 @@ class Api:
             "keep": p.get("keep", ", ".join(config.KEEP_TRACKS)),
             "drop": p.get("drop", ", ".join(config.IGNORE_TRACKS)),
             "unknown": p.get("unknown", config.UNKNOWN_TRACKS),
-            "sort_ucs": p.get("sort_ucs", False), "split": p.get("split", False),
+            "sort_ucs": p.get("sort_ucs", False),
+            "split": p.get("split", False),
         }
 
     def save(self, src, dst, opts, flt, items=None):
         s = self._settings
         s.update({"src": src, "dst": dst, "items": list(items or [])})
-        for k in ("creator", "fmt", "min_s", "max_s", "test", "theme", "gap_s", "group", "bundle", "wild",
-                  "min_level", "vocal", "mode", "diag", "siblings"):
+        for k in (
+            "creator",
+            "fmt",
+            "min_s",
+            "max_s",
+            "test",
+            "theme",
+            "gap_s",
+            "group",
+            "bundle",
+            "wild",
+            "min_level",
+            "vocal",
+            "mode",
+            "diag",
+            "siblings",
+        ):
             if k in opts:
                 s[k] = opts[k]
         if src and flt is not None:
@@ -135,6 +158,7 @@ class Api:
     # ---------- Dateien ----------
     def pick_folder(self, title=""):
         import webview
+
         kind = getattr(getattr(webview, "FileDialog", None), "FOLDER", None)
         if kind is None:
             kind = webview.FOLDER_DIALOG
@@ -165,7 +189,7 @@ class Api:
             except Exception as ex:
                 d = {"rel": os.path.relpath(p, src), "dur": 0, "tracks": [], "error": str(ex)}
             st = done.get(d["rel"])
-            d["status"], d["count"] = (st if st else ("error" if d.get("error") else "open", 0))
+            d["status"], d["count"] = st if st else ("error" if d.get("error") else "open", 0)
             total += d.get("dur", 0)
             if d.get("sr"):
                 sr[d["sr"]] += 1
@@ -175,15 +199,25 @@ class Api:
         name = os.path.basename(src.rstrip("/")) or src
         if items:
             name = f"{len(files)} dropped file{'s' if len(files) != 1 else ''}"
-        return {"ok": True, "files": out, "total_s": total, "src": src,
-                "sr": sr.most_common(1)[0][0] if sr else 0, "bits": bits.most_common(1)[0][0] if bits else 0,
-                "name": name}
+        return {
+            "ok": True,
+            "files": out,
+            "total_s": total,
+            "src": src,
+            "sr": sr.most_common(1)[0][0] if sr else 0,
+            "bits": bits.most_common(1)[0][0] if bits else 0,
+            "name": name,
+        }
 
     def expand_drop(self, paths, dst=None):
         """Dropped files/folders -> WAV/BWF files; also counts what was skipped"""
         files = fx_core.expand_paths(paths or [], dst)
-        return {"files": files, "skipped": sum(1 for p in paths or [] if os.path.isfile(p)
-                                               and not fx_core.is_audio(os.path.basename(p)))}
+        return {
+            "files": files,
+            "skipped": sum(
+                1 for p in paths or [] if os.path.isfile(p) and not fx_core.is_audio(os.path.basename(p))
+            ),
+        }
 
     def _on_drop(self, e):
         try:
@@ -245,8 +279,11 @@ class Api:
         """Newer release on GitHub? {"latest", "url", "asset", "folder"}; {} when not or offline.
         SEPARATOR_UPD=x.y shows the note for testing (SEPARATOR_UPD_ASSET: an installer address)."""
         if os.environ.get("SEPARATOR_UPD"):
-            u = {"latest": os.environ["SEPARATOR_UPD"], "url": f"https://github.com/{REPO}/releases/latest",
-                 "asset": os.environ.get("SEPARATOR_UPD_ASSET", "")}
+            u = {
+                "latest": os.environ["SEPARATOR_UPD"],
+                "url": f"https://github.com/{REPO}/releases/latest",
+                "asset": os.environ.get("SEPARATOR_UPD_ASSET", ""),
+            }
         else:
             u = updater.check(VERSION)
         self._upd = u
@@ -327,20 +364,34 @@ class Api:
             words = lambda s: [w.strip() for w in str(s).replace(";", ",").split(",") if w.strip()]
             config.DIAGNOSTICS = bool(opts.get("diag", False))
             config.USE_SIBLINGS = bool(opts.get("siblings", True))
-            fx_core.run(src, dst, creator=(opts.get("creator") or config.CREATOR_ID).strip(),
-                        limit=20 if opts.get("test") else 0,
-                        log=lambda m: self._push("log", m),
-                        stop=lambda: self._stop_flag, analyzer=self._analyzer,
-                        min_s=float(opts.get("min_s", config.MIN_FILE_S)),
-                        max_s=float(opts.get("max_s", config.MAX_FILE_S)),
-                        fmt=opts.get("fmt", "wav"), sort_ucs=flt.get("sort_ucs", False),
-                        split=flt.get("split", False), keep_words=words(flt.get("keep", "")),
-                        drop_words=words(flt.get("drop", "")), unknown=flt.get("unknown"),
-                        on_event=self._on_event, only=only,
-                        group_cat=opts.get("group", True), gap_s=float(opts.get("gap_s", config.GAP_S)),
-                        bundle=opts.get("bundle", True), wild_cont=opts.get("wild", True),
-                        files=items or None, min_level=float(opts.get("min_level", config.MIN_LEVEL_DBFS)),
-                        vocal=opts.get("vocal"), redo=bool(only), mode=opts.get("mode", "library"))
+            fx_core.run(
+                src,
+                dst,
+                creator=(opts.get("creator") or config.CREATOR_ID).strip(),
+                limit=20 if opts.get("test") else 0,
+                log=lambda m: self._push("log", m),
+                stop=lambda: self._stop_flag,
+                analyzer=self._analyzer,
+                min_s=float(opts.get("min_s", config.MIN_FILE_S)),
+                max_s=float(opts.get("max_s", config.MAX_FILE_S)),
+                fmt=opts.get("fmt", "wav"),
+                sort_ucs=flt.get("sort_ucs", False),
+                split=flt.get("split", False),
+                keep_words=words(flt.get("keep", "")),
+                drop_words=words(flt.get("drop", "")),
+                unknown=flt.get("unknown"),
+                on_event=self._on_event,
+                only=only,
+                group_cat=opts.get("group", True),
+                gap_s=float(opts.get("gap_s", config.GAP_S)),
+                bundle=opts.get("bundle", True),
+                wild_cont=opts.get("wild", True),
+                files=items or None,
+                min_level=float(opts.get("min_level", config.MIN_LEVEL_DBFS)),
+                vocal=opts.get("vocal"),
+                redo=bool(only),
+                mode=opts.get("mode", "library"),
+            )
         except Exception as ex:
             self._push("log", f"ERROR: {ex}")
         self._running = False
@@ -362,12 +413,18 @@ class Api:
                 config.GAP_S = max(0.0, float(opts.get("gap_s", config.GAP_S)))
                 config.MAX_FILE_S = max(0.0, float(opts.get("max_s", config.MAX_FILE_S)))
                 config.OUTPUT_FORMAT = opts.get("fmt", "wav")
-                fx_core.feature("library").bundle_project(dst, self._analyzer, (opts.get("creator") or config.CREATOR_ID).strip(),
-                                       log=lambda m: self._push("log", m), on_event=self._on_event)
+                fx_core.feature("library").bundle_project(
+                    dst,
+                    self._analyzer,
+                    (opts.get("creator") or config.CREATOR_ID).strip(),
+                    log=lambda m: self._push("log", m),
+                    on_event=self._on_event,
+                )
             except Exception as ex:
                 self._push("log", f"ERROR project sausages: {ex}")
             self._running = False
             self._push("stopped", {"stopped": False, "bundle": True})
+
         threading.Thread(target=work, daemon=True).start()
         return {"ok": True}
 
@@ -379,7 +436,7 @@ class Api:
             return {"ok": False, "msg": str(ex), "devices": [], "current": ""}
 
     def set_audio_device(self, name):
-        """"" = follow the system default output"""
+        """ "" = follow the system default output"""
         self._player.stop()
         self._player.device_name = name or ""
         self._settings["audio_device"] = self._player.device_name
@@ -392,8 +449,10 @@ class Api:
             path = os.path.join(src, rel)
             info = fx_core.read_wav_info(path)
             chans = fx_core.select_channels(fx_core.read_meta(info, path)["tracks"])
-            return {"ok": True, **self._player.play(path, rel, chans, float(pos or 0),
-                                                    segments or None, float(gap_s or 0))}
+            return {
+                "ok": True,
+                **self._player.play(path, rel, chans, float(pos or 0), segments or None, float(gap_s or 0)),
+            }
         except Exception as ex:
             self._player.stop()
             return {"ok": False, "msg": str(ex)}
@@ -417,9 +476,17 @@ class Api:
         if self._running and self._n_done and self._t_start:
             per = (time.time() - self._t_start) / max(1, self._n_done)
             eta = per * max(0, self._n_total - self._n_done)
-        return {"events": evs, "seq": self._seq, "view": v, "view_seq": vs, "running": self._running,
-                "done": self._n_done, "total": self._n_total, "eta": eta,
-                "device": getattr(self._analyzer, "device", "")}
+        return {
+            "events": evs,
+            "seq": self._seq,
+            "view": v,
+            "view_seq": vs,
+            "running": self._running,
+            "done": self._n_done,
+            "total": self._n_total,
+            "eta": eta,
+            "device": getattr(self._analyzer, "device", ""),
+        }
 
 
 def main():
@@ -427,22 +494,30 @@ def main():
         import webview
     except Exception:
         import gui
+
         gui.main()
         return
     api = Api()
     s = api._settings
     win = webview.create_window(
-        edition.NAME, os.path.join(HERE, "web", "index.html"), js_api=api,
-        width=s.get("win_w", 1280), height=s.get("win_h", 820), min_size=(1040, 680),
-        background_color="#2B2D31")
+        edition.NAME,
+        os.path.join(HERE, "web", "index.html"),
+        js_api=api,
+        width=s.get("win_w", 1280),
+        height=s.get("win_h", 820),
+        min_size=(1040, 680),
+        background_color="#2B2D31",
+    )
     api._window = win
 
     def on_loaded():
         try:
             from webview.dom import DOMEventHandler
+
             win.dom.document.events.drop += DOMEventHandler(api._on_drop, True, True)
-        except Exception as ex:          # older pywebview: drop shows a hint instead
+        except Exception as ex:  # older pywebview: drop shows a hint instead
             print("drag and drop unavailable:", ex)
+
     win.events.loaded += on_loaded
     webview.start()
 

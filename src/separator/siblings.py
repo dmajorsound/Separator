@@ -17,15 +17,19 @@ from files import is_audio
 from metadata import classify_track, read_meta
 from wavio import read_wav_info
 
-_cache = {}          # folder -> (mtime, {path: key}, {path: (info, meta)})
+_cache = {}  # folder -> (mtime, {path: key}, {path: (info, meta)})
 
 
 def _key(info, meta):
     """Take identity: tape/scene/take plus the start timecode (to the second)"""
     if not (meta.get("scene") or meta.get("take")):
         return None
-    return (meta.get("tape") or "", meta.get("scene") or "", meta.get("take") or "",
-            int(round((info.time_ref or 0) / max(info.sr, 1))))
+    return (
+        meta.get("tape") or "",
+        meta.get("scene") or "",
+        meta.get("take") or "",
+        int(round((info.time_ref or 0) / max(info.sr, 1))),
+    )
 
 
 def _index(folder):

@@ -52,9 +52,10 @@ def read_wav_info(path):
                 if body[:4] == b"INFO":
                     p = 4
                     while p + 8 <= len(body):
-                        k, n = struct.unpack("<4sI", body[p:p + 8])
-                        info.list_info[k.decode("latin-1")] = \
-                            body[p + 8:p + 8 + n].rstrip(b"\0").decode("utf-8", "replace")
+                        k, n = struct.unpack("<4sI", body[p : p + 8])
+                        info.list_info[k.decode("latin-1")] = (
+                            body[p + 8 : p + 8 + n].rstrip(b"\0").decode("utf-8", "replace")
+                        )
                         p += 8 + n + (n & 1)
             pos += 8 + csz + (csz & 1)
 
@@ -119,7 +120,7 @@ def encode(a, bps, is_float):
 
 def frames_bytes(raw, info, f0, f1, chans):
     """Raw bytes of frames f0..f1, only the channels in chans (bit-exact)"""
-    b = raw[f0 * info.block:f1 * info.block]
+    b = raw[f0 * info.block : f1 * info.block]
     if len(chans) == info.channels:
         return np.asarray(b)
     return np.asarray(b).reshape(-1, info.channels, info.bps)[:, chans, :].reshape(-1)
@@ -127,6 +128,7 @@ def frames_bytes(raw, info, f0, f1, chans):
 
 def mono(raw, info, f0, f1, target_sr, chans):
     from scipy.signal import resample_poly
+
     x = decode(frames_bytes(raw, info, f0, f1, chans), info.bps, len(chans), info.is_float).mean(axis=1)
     if target_sr != info.sr:
         g = gcd(target_sr, info.sr)
@@ -162,8 +164,7 @@ def marker_chunks(markers):
 def write_bwf(path, info, chans, runs, raw, head_extra, markers, gap_frames=0):
     nch = len(chans)
     block = info.bps * nch
-    fmt = struct.pack("<HHIIHH", 3 if info.is_float else 1, nch, info.sr,
-                      info.sr * block, block, info.bits)
+    fmt = struct.pack("<HHIIHH", 3 if info.is_float else 1, nch, info.sr, info.sr * block, block, info.bits)
     fade = max(1, int(cfg.FADE_MS / 1000 * info.sr))
     data_size = (sum(e - s for s, e in runs) + gap_frames * max(0, len(runs) - 1)) * block
     silence = bytes([128 if (info.bps == 1 and not info.is_float) else 0]) * (gap_frames * block)
@@ -225,7 +226,9 @@ def peaks(raw, info, bins=900, max_ch=8):
     step = int(info.sr * 30)
     for f0 in range(0, n, step):
         f1 = min(n, f0 + step)
-        x = np.abs(decode(raw[f0 * info.block:f1 * info.block], info.bps, info.channels, info.is_float)[:, :ch])
+        x = np.abs(
+            decode(raw[f0 * info.block : f1 * info.block], info.bps, info.channels, info.is_float)[:, :ch]
+        )
         b = (np.arange(f0, f1, dtype=np.int64) * bins) // n
         starts = np.flatnonzero(np.r_[True, b[1:] != b[:-1]])
         red = np.maximum.reduceat(x, starts, axis=0)
@@ -237,6 +240,7 @@ def peaks(raw, info, bins=900, max_ch=8):
 
 def wavpack_bin():
     import sys
+
     bundled = os.path.join(getattr(sys, "_MEIPASS", ""), "bin", "wavpack")
     for p in (bundled, shutil.which("wavpack"), "/opt/homebrew/bin/wavpack", "/usr/local/bin/wavpack"):
         if p and os.path.exists(p):

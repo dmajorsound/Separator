@@ -18,17 +18,17 @@ import fx_core  # noqa: E402
 # Farben/Schrift – hier an OLAAF / Binocular anpassen
 # ------------------------------------------------------------
 THEME = {
-    "bg":      "#161616",   # Hintergrund
-    "panel":   "#1F1F1F",   # Felder
-    "line":    "#2C2C2C",   # Rahmen
-    "text":    "#E6E6E6",
-    "dim":     "#8A8A8A",
-    "accent":  "#2F6FC4",   # Akzent (Buttons, Fortschritt)
+    "bg": "#161616",  # Hintergrund
+    "panel": "#1F1F1F",  # Felder
+    "line": "#2C2C2C",  # Rahmen
+    "text": "#E6E6E6",
+    "dim": "#8A8A8A",
+    "accent": "#2F6FC4",  # Akzent (Buttons, Fortschritt)
     "accent_text": "#FFFFFF",
-    "ok":      "#7BD88F",
-    "err":     "#FF6B6B",
-    "font":    "Helvetica Neue",
-    "mono":    "Menlo",
+    "ok": "#7BD88F",
+    "err": "#FF6B6B",
+    "font": "Helvetica Neue",
+    "mono": "Menlo",
 }
 
 APP_DIR = os.path.expanduser("~/Library/Application Support/Separator")
@@ -70,20 +70,34 @@ class App:
 
         st = ttk.Style()
         st.theme_use("clam")
-        st.configure("TProgressbar", troughcolor=T["panel"], background=T["accent"],
-                     bordercolor=T["line"], lightcolor=T["accent"], darkcolor=T["accent"])
-        st.configure("TCheckbutton", background=T["bg"], foreground=T["text"],
-                     font=(T["font"], 12))
-        st.map("TCheckbutton", background=[("active", T["bg"])],
-               indicatorcolor=[("selected", T["accent"]), ("!selected", T["panel"])])
+        st.configure(
+            "TProgressbar",
+            troughcolor=T["panel"],
+            background=T["accent"],
+            bordercolor=T["line"],
+            lightcolor=T["accent"],
+            darkcolor=T["accent"],
+        )
+        st.configure("TCheckbutton", background=T["bg"], foreground=T["text"], font=(T["font"], 12))
+        st.map(
+            "TCheckbutton",
+            background=[("active", T["bg"])],
+            indicatorcolor=[("selected", T["accent"]), ("!selected", T["panel"])],
+        )
 
         pad = {"padx": 24}
         head = tk.Frame(root, bg=T["bg"])
         head.pack(fill="x", pady=(22, 4), **pad)
-        tk.Label(head, text="Separator", bg=T["bg"], fg=T["text"],
-                 font=(T["font"], 24, "bold")).pack(side="left")
-        tk.Label(head, text="Production sound → FX library · dialogue out · UCS", bg=T["bg"],
-                 fg=T["dim"], font=(T["font"], 12)).pack(side="left", padx=14, pady=(8, 0))
+        tk.Label(head, text="Separator", bg=T["bg"], fg=T["text"], font=(T["font"], 24, "bold")).pack(
+            side="left"
+        )
+        tk.Label(
+            head,
+            text="Production sound → FX library · dialogue out · UCS",
+            bg=T["bg"],
+            fg=T["dim"],
+            font=(T["font"], 12),
+        ).pack(side="left", padx=14, pady=(8, 0))
 
         form = tk.Frame(root, bg=T["bg"])
         form.pack(fill="x", pady=(14, 0), **pad)
@@ -103,18 +117,27 @@ class App:
         self.projects = s.get("projects", {})
         self._load_project(self.src.get())
         self._row(form, 0, "Source", self.src, self._pick_src)
-        self._row(form, 1, "Destination", self.dst, lambda: self._pick(self.dst, "Destination folder for the FX files"))
+        self._row(
+            form,
+            1,
+            "Destination",
+            self.dst,
+            lambda: self._pick(self.dst, "Destination folder for the FX files"),
+        )
 
-        tk.Label(form, text="Creator ID", bg=T["bg"], fg=T["dim"], font=(T["font"], 12),
-                 anchor="w").grid(row=2, column=0, sticky="w", pady=6)
+        tk.Label(form, text="Creator ID", bg=T["bg"], fg=T["dim"], font=(T["font"], 12), anchor="w").grid(
+            row=2, column=0, sticky="w", pady=6
+        )
         opt = tk.Frame(form, bg=T["bg"])
         opt.grid(row=2, column=1, columnspan=2, sticky="w")
         self._entry(opt, self.creator, width=10).pack(side="left")
-        ttk.Checkbutton(opt, text="Test run: first 20 files only",
-                        variable=self.test).pack(side="left", padx=18)
+        ttk.Checkbutton(opt, text="Test run: first 20 files only", variable=self.test).pack(
+            side="left", padx=18
+        )
 
-        tk.Label(form, text="Format", bg=T["bg"], fg=T["dim"], font=(T["font"], 12),
-                 anchor="w").grid(row=3, column=0, sticky="w", pady=6)
+        tk.Label(form, text="Format", bg=T["bg"], fg=T["dim"], font=(T["font"], 12), anchor="w").grid(
+            row=3, column=0, sticky="w", pady=6
+        )
         opt2 = tk.Frame(form, bg=T["bg"])
         opt2.grid(row=3, column=1, columnspan=2, sticky="w")
         self.fmt_btns = {}
@@ -124,50 +147,80 @@ class App:
             b.pack(side="left", padx=(0, 4))
             self.fmt_btns[val] = b
         self._set_fmt(self.fmt.get())
-        tk.Label(opt2, text="File length  min", bg=T["bg"], fg=T["dim"],
-                 font=(T["font"], 12)).pack(side="left", padx=(22, 6))
+        tk.Label(opt2, text="File length  min", bg=T["bg"], fg=T["dim"], font=(T["font"], 12)).pack(
+            side="left", padx=(22, 6)
+        )
         self._entry(opt2, self.min_s, width=5).pack(side="left")
-        tk.Label(opt2, text="s   max", bg=T["bg"], fg=T["dim"],
-                 font=(T["font"], 12)).pack(side="left", padx=6)
+        tk.Label(opt2, text="s   max", bg=T["bg"], fg=T["dim"], font=(T["font"], 12)).pack(
+            side="left", padx=6
+        )
         self._entry(opt2, self.max_s, width=5).pack(side="left")
-        tk.Label(opt2, text="s  (0 = unlimited)", bg=T["bg"], fg=T["dim"],
-                 font=(T["font"], 12)).pack(side="left", padx=6)
+        tk.Label(opt2, text="s  (0 = unlimited)", bg=T["bg"], fg=T["dim"], font=(T["font"], 12)).pack(
+            side="left", padx=6
+        )
 
-        tk.Label(form, text="Folders", bg=T["bg"], fg=T["dim"], font=(T["font"], 12),
-                 anchor="w").grid(row=4, column=0, sticky="w", pady=6)
+        tk.Label(form, text="Folders", bg=T["bg"], fg=T["dim"], font=(T["font"], 12), anchor="w").grid(
+            row=4, column=0, sticky="w", pady=6
+        )
         opt3 = tk.Frame(form, bg=T["bg"])
         opt3.grid(row=4, column=1, columnspan=2, sticky="w")
-        ttk.Checkbutton(opt3, text="Sort into UCS folders (CATEGORY/SUBCATEGORY)",
-                        variable=self.sort_ucs).pack(side="left")
-        ttk.Checkbutton(opt3, text="Split multitrack files into single tracks",
-                        variable=self.split).pack(side="left", padx=18)
+        ttk.Checkbutton(
+            opt3, text="Sort into UCS folders (CATEGORY/SUBCATEGORY)", variable=self.sort_ucs
+        ).pack(side="left")
+        ttk.Checkbutton(opt3, text="Split multitrack files into single tracks", variable=self.split).pack(
+            side="left", padx=18
+        )
 
         sep = tk.Frame(root, bg=T["line"], height=1)
         sep.pack(fill="x", padx=24, pady=(14, 0))
         flt = tk.Frame(root, bg=T["bg"])
         flt.pack(fill="x", padx=24, pady=(10, 0))
         flt.columnconfigure(1, weight=1)
-        tk.Label(flt, text="TRACK FILTER for this project", bg=T["bg"], fg=T["text"],
-                 font=(T["font"], 12, "bold")).grid(row=0, column=0, columnspan=2, sticky="w")
+        tk.Label(
+            flt, text="TRACK FILTER for this project", bg=T["bg"], fg=T["text"], font=(T["font"], 12, "bold")
+        ).grid(row=0, column=0, columnspan=2, sticky="w")
         self._button(flt, "Scan tracks", self.scan).grid(row=0, column=2, sticky="e")
-        tk.Label(flt, text="Use", bg=T["bg"], fg=T["ok"], font=(T["font"], 12),
-                 anchor="w", width=10).grid(row=1, column=0, sticky="w", pady=(8, 4))
+        tk.Label(flt, text="Use", bg=T["bg"], fg=T["ok"], font=(T["font"], 12), anchor="w", width=10).grid(
+            row=1, column=0, sticky="w", pady=(8, 4)
+        )
         self._entry(flt, self.keep_w).grid(row=1, column=1, columnspan=2, sticky="ew", ipady=4, pady=(8, 4))
-        tk.Label(flt, text="Drop", bg=T["bg"], fg=T["err"], font=(T["font"], 12),
-                 anchor="w", width=10).grid(row=2, column=0, sticky="w", pady=4)
+        tk.Label(flt, text="Drop", bg=T["bg"], fg=T["err"], font=(T["font"], 12), anchor="w", width=10).grid(
+            row=2, column=0, sticky="w", pady=4
+        )
         self._entry(flt, self.drop_w).grid(row=2, column=1, columnspan=2, sticky="ew", ipady=4, pady=4)
-        tk.Label(flt, text="Unknown", bg=T["bg"], fg=T["dim"], font=(T["font"], 12),
-                 anchor="w", width=10).grid(row=3, column=0, sticky="w", pady=4)
+        tk.Label(
+            flt, text="Unknown", bg=T["bg"], fg=T["dim"], font=(T["font"], 12), anchor="w", width=10
+        ).grid(row=3, column=0, sticky="w", pady=4)
         unk = tk.Frame(flt, bg=T["bg"])
         unk.grid(row=3, column=1, columnspan=2, sticky="w")
-        for val, txt in (("fallback", "only if no other track matches"), ("keep", "always use"),
-                         ("drop", "always drop")):
-            tk.Radiobutton(unk, text=txt, value=val, variable=self.unknown, bg=T["bg"], fg=T["text"],
-                           selectcolor=T["panel"], activebackground=T["bg"], activeforeground=T["text"],
-                           highlightthickness=0, font=(T["font"], 12)).pack(side="left", padx=(0, 14))
-        tk.Label(flt, text="Separate words with commas. Words match the start of a name: “lav” catches Lav1, Lav Hans. "
-                           "Use beats Drop (“Boom ISO” stays).", bg=T["bg"], fg=T["dim"],
-                 font=(T["font"], 11), anchor="w", justify="left").grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        for val, txt in (
+            ("fallback", "only if no other track matches"),
+            ("keep", "always use"),
+            ("drop", "always drop"),
+        ):
+            tk.Radiobutton(
+                unk,
+                text=txt,
+                value=val,
+                variable=self.unknown,
+                bg=T["bg"],
+                fg=T["text"],
+                selectcolor=T["panel"],
+                activebackground=T["bg"],
+                activeforeground=T["text"],
+                highlightthickness=0,
+                font=(T["font"], 12),
+            ).pack(side="left", padx=(0, 14))
+        tk.Label(
+            flt,
+            text="Separate words with commas. Words match the start of a name: “lav” catches Lav1, Lav Hans. "
+            "Use beats Drop (“Boom ISO” stays).",
+            bg=T["bg"],
+            fg=T["dim"],
+            font=(T["font"], 11),
+            anchor="w",
+            justify="left",
+        ).grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         bar = tk.Frame(root, bg=T["bg"])
         bar.pack(fill="x", pady=(18, 0), **pad)
@@ -182,16 +235,29 @@ class App:
 
         box = tk.Frame(root, bg=T["line"], padx=1, pady=1)
         box.pack(fill="both", expand=True, pady=(14, 22), **pad)
-        self.log = tk.Text(box, bg=T["panel"], fg=T["text"], insertbackground=T["text"],
-                           relief="flat", bd=0, wrap="word", font=(T["mono"], 11),
-                           padx=12, pady=10, highlightthickness=0)
+        self.log = tk.Text(
+            box,
+            bg=T["panel"],
+            fg=T["text"],
+            insertbackground=T["text"],
+            relief="flat",
+            bd=0,
+            wrap="word",
+            font=(T["mono"], 11),
+            padx=12,
+            pady=10,
+            highlightthickness=0,
+        )
         self.log.pack(fill="both", expand=True)
         self.log.tag_config("err", foreground=T["err"])
         self.log.tag_config("ok", foreground=T["ok"])
         self.log.tag_config("dim", foreground=T["dim"])
         self.log.configure(state="disabled")
-        self._write("Choose source and destination, then Start. The first start loads "
-                    "the AI models, which takes a moment.", "dim")
+        self._write(
+            "Choose source and destination, then Start. The first start loads "
+            "the AI models, which takes a moment.",
+            "dim",
+        )
 
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(100, self.poll)
@@ -199,18 +265,27 @@ class App:
     # ---------- Bausteine ----------
     def _entry(self, parent, var, width=None):
         T = THEME
-        e = tk.Entry(parent, textvariable=var, bg=T["panel"], fg=T["text"], relief="flat",
-                     insertbackground=T["text"], highlightthickness=1,
-                     highlightbackground=T["line"], highlightcolor=T["accent"],
-                     font=(T["font"], 13))
+        e = tk.Entry(
+            parent,
+            textvariable=var,
+            bg=T["panel"],
+            fg=T["text"],
+            relief="flat",
+            insertbackground=T["text"],
+            highlightthickness=1,
+            highlightbackground=T["line"],
+            highlightcolor=T["accent"],
+            font=(T["font"], 13),
+        )
         if width:
             e.configure(width=width)
         return e
 
     def _row(self, parent, r, label, var, cmd):
         T = THEME
-        tk.Label(parent, text=label, bg=T["bg"], fg=T["dim"], font=(T["font"], 12),
-                 anchor="w", width=10).grid(row=r, column=0, sticky="w", pady=6)
+        tk.Label(
+            parent, text=label, bg=T["bg"], fg=T["dim"], font=(T["font"], 12), anchor="w", width=10
+        ).grid(row=r, column=0, sticky="w", pady=6)
         self._entry(parent, var).grid(row=r, column=1, sticky="ew", ipady=5)
         self._button(parent, "Choose …", cmd).grid(row=r, column=2, padx=(10, 0))
 
@@ -219,9 +294,18 @@ class App:
         T = THEME
         bg = T["accent"] if primary else T["panel"]
         fg = T["accent_text"] if primary else T["text"]
-        b = tk.Label(parent, text=text, bg=bg, fg=fg, cursor="hand2",
-                     font=(T["font"], 13, "bold" if primary else "normal"), padx=18, pady=7,
-                     highlightthickness=0 if primary else 1, highlightbackground=T["line"])
+        b = tk.Label(
+            parent,
+            text=text,
+            bg=bg,
+            fg=fg,
+            cursor="hand2",
+            font=(T["font"], 13, "bold" if primary else "normal"),
+            padx=18,
+            pady=7,
+            highlightthickness=0 if primary else 1,
+            highlightbackground=T["line"],
+        )
         b.bind("<Button-1>", lambda _e: cmd())
         b._cmd = cmd
         return b
@@ -238,8 +322,13 @@ class App:
         self.split.set(p.get("split", False))
 
     def _project_now(self):
-        return {"keep": self.keep_w.get(), "drop": self.drop_w.get(), "unknown": self.unknown.get(),
-                "sort_ucs": self.sort_ucs.get(), "split": self.split.get()}
+        return {
+            "keep": self.keep_w.get(),
+            "drop": self.drop_w.get(),
+            "unknown": self.unknown.get(),
+            "sort_ucs": self.sort_ucs.get(),
+            "split": self.split.get(),
+        }
 
     def _apply_filter(self):
         config.KEEP_TRACKS = [w.lower() for w in self._words(self.keep_w)]
@@ -262,6 +351,7 @@ class App:
                 mark = {"keep": "✓ use", "drop": "✗ drop", "unknown": "? unknown"}[cls]
                 self.q.put(("log", f"   {mark:13} {name}  ({c}×)"))
             self.q.put(("log", "Adjust the filter and scan again until everything fits."))
+
         threading.Thread(target=work, daemon=True).start()
 
     def _set_fmt(self, v):
@@ -309,10 +399,18 @@ class App:
             self._write("The destination can't be the source folder.", "err")
             return
         self.projects[os.path.abspath(src)] = self._project_now()
-        save_settings({"projects": self.projects, "src": src, "dst": dst, "creator": self.creator.get().strip(),
-                       "test": self.test.get(), "fmt": self.fmt.get(),
-                       "min_s": self._num(self.min_s, config.MIN_FILE_S),
-                       "max_s": self._num(self.max_s, config.MAX_FILE_S)})
+        save_settings(
+            {
+                "projects": self.projects,
+                "src": src,
+                "dst": dst,
+                "creator": self.creator.get().strip(),
+                "test": self.test.get(),
+                "fmt": self.fmt.get(),
+                "min_s": self._num(self.min_s, config.MIN_FILE_S),
+                "max_s": self._num(self.max_s, config.MAX_FILE_S),
+            }
+        )
         self.stop_flag = False
         self.t_start = time.time()
         self.btn.configure(text="Stop")
@@ -324,16 +422,24 @@ class App:
         try:
             if self.analyzer is None:
                 self.analyzer = fx_core.Analyzer(log=lambda m: self.q.put(("log", m)))
-            fx_core.run(src, dst, creator=self.creator.get().strip() or config.CREATOR_ID,
-                        limit=20 if self.test.get() else 0,
-                        log=lambda m: self.q.put(("log", m)),
-                        progress=lambda i, n: self.q.put(("prog", (i, n))),
-                        stop=lambda: self.stop_flag, analyzer=self.analyzer,
-                        min_s=self._num(self.min_s, config.MIN_FILE_S),
-                        max_s=self._num(self.max_s, config.MAX_FILE_S),
-                        fmt=self.fmt.get(), sort_ucs=self.sort_ucs.get(), split=self.split.get(),
-                        keep_words=self._words(self.keep_w), drop_words=self._words(self.drop_w),
-                        unknown=self.unknown.get())
+            fx_core.run(
+                src,
+                dst,
+                creator=self.creator.get().strip() or config.CREATOR_ID,
+                limit=20 if self.test.get() else 0,
+                log=lambda m: self.q.put(("log", m)),
+                progress=lambda i, n: self.q.put(("prog", (i, n))),
+                stop=lambda: self.stop_flag,
+                analyzer=self.analyzer,
+                min_s=self._num(self.min_s, config.MIN_FILE_S),
+                max_s=self._num(self.max_s, config.MAX_FILE_S),
+                fmt=self.fmt.get(),
+                sort_ucs=self.sort_ucs.get(),
+                split=self.split.get(),
+                keep_words=self._words(self.keep_w),
+                drop_words=self._words(self.drop_w),
+                unknown=self.unknown.get(),
+            )
         except Exception as ex:
             self.q.put(("log", f"ERROR: {ex}"))
         self.q.put(("done", None))
@@ -343,8 +449,11 @@ class App:
             while True:
                 kind, val = self.q.get_nowait()
                 if kind == "log":
-                    tag = "err" if "ERROR" in val else ("ok" if val.startswith("Done") else
-                                                          ("dim" if "already done" in val else None))
+                    tag = (
+                        "err"
+                        if "ERROR" in val
+                        else ("ok" if val.startswith("Done") else ("dim" if "already done" in val else None))
+                    )
                     self._write(val, tag)
                 elif kind == "prog":
                     i, n = val

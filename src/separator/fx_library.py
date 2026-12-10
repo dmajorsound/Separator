@@ -14,8 +14,31 @@ from math import gcd
 import numpy as np
 
 import config as cfg
-from ucs import DE_NAMES, DE_SUB, SUBLABELS, UCS, VOCAL_CATS, _clean, _readable, description, family, ranking, ucs_name
-from wavio import _chunk, decode, encode, frames_bytes, marker_chunks, read_wav_info, tc, to_wavpack, wavpack_bin, write_bwf
+from ucs import (
+    DE_NAMES,
+    DE_SUB,
+    SUBLABELS,
+    UCS,
+    VOCAL_CATS,
+    _clean,
+    _readable,
+    description,
+    family,
+    ranking,
+    ucs_name,
+)
+from wavio import (
+    _chunk,
+    decode,
+    encode,
+    frames_bytes,
+    marker_chunks,
+    read_wav_info,
+    tc,
+    to_wavpack,
+    wavpack_bin,
+    write_bwf,
+)
 import siblings
 from metadata import list_info, new_bext, new_ixml, read_meta, select_channels
 from analysis import analyse
@@ -43,7 +66,9 @@ def build_parts(runs, group=None, gap=None):
                 segs.append({"start": s, "end": e, "events": [(s, e, l, p)], "cut": first, "cat": l})
                 first = False
         else:
-            segs.append({"start": r["start"], "end": r["end"], "events": list(r["events"]), "cut": True, "cat": "*"})
+            segs.append(
+                {"start": r["start"], "end": r["end"], "events": list(r["events"]), "cut": True, "cat": "*"}
+            )
     # split pieces longer than MAX_FILE_S at event boundaries, or hard if one event is that long
     chopped = []
     for sg in segs:
@@ -54,8 +79,13 @@ def build_parts(runs, group=None, gap=None):
                 if cur is None or (ce - cur["start"]) > mx:
                     if cur:
                         chopped.append(cur)
-                    cur = {"start": s, "end": s, "events": [], "cut": sg["cut"] if cur is None else False,
-                           "cat": sg["cat"]}
+                    cur = {
+                        "start": s,
+                        "end": s,
+                        "events": [],
+                        "cut": sg["cut"] if cur is None else False,
+                        "cat": sg["cat"],
+                    }
                 cur["events"].append((s, ce, l, p))
                 cur["end"] = ce
                 s = ce
@@ -84,7 +114,7 @@ def build_parts(runs, group=None, gap=None):
     out = []
     for pt in parts:
         length = sum(sg["end"] - sg["start"] for sg in pt["segs"]) + gap * (len(pt["segs"]) - 1)
-        if length >= cfg.MIN_FILE_S or (pt["cat"] in VOCAL_CATS and length >= 0.5):   # keep short screams
+        if length >= cfg.MIN_FILE_S or (pt["cat"] in VOCAL_CATS and length >= 0.5):  # keep short screams
             out.append(pt)
     return out
 
@@ -114,17 +144,17 @@ def process(path, dst, rel_dir, an, dry, log, rel, creator, taken, view=None):
     chans = select_channels(meta["tracks"])
     why = "no matching track"
     if chans and siblings.is_lav_by_context(meta, siblings.find(path)):
-        chans, why = [], "lav (the same take has a boom/atmo file)"   # e.g. a track named "Biggi"
+        chans, why = [], "lav (the same take has a boom/atmo file)"  # e.g. a track named "Biggi"
     if not chans:
         if view:
-            raw0 = np.memmap(path, dtype=np.uint8, mode="r", offset=info.data_off,
-                             shape=(info.n_frames * info.block,))
+            raw0 = np.memmap(
+                path, dtype=np.uint8, mode="r", offset=info.data_off, shape=(info.n_frames * info.block,)
+            )
             view(file_view(path, info, meta, raw0, [], rel))
         return "notrack", [], why
     kept_names = [meta["tracks"][i] or f"Track {i + 1}" for i in chans] if any(meta["tracks"]) else []
 
-    raw = np.memmap(path, dtype=np.uint8, mode="r", offset=info.data_off,
-                    shape=(info.n_frames * info.block,))
+    raw = np.memmap(path, dtype=np.uint8, mode="r", offset=info.data_off, shape=(info.n_frames * info.block,))
     runs, dur = analyse(info, raw, an, chans, path)
     grp_mode, gap_s = part_mode(meta)
     parts = build_parts(runs, grp_mode, gap_s)
@@ -137,113 +167,189 @@ def process(path, dst, rel_dir, an, dry, log, rel, creator, taken, view=None):
     written = []
     groups = [[c] for c in chans] if (cfg.SPLIT_TRACKS and len(chans) > 1) else [chans]
     for grp in groups:
-      grp_names = [meta["tracks"][i] or f"Track {i + 1}" for i in grp] if any(meta["tracks"]) else []
-      trk_suffix = ("-" + _clean(grp_names[0] if grp_names else f"Tr{grp[0] + 1}", 16).replace(" ", "")) \
-          if len(groups) > 1 else ""
-      per_cat = {}
-      for pt in parts:
-          per_cat[pt["cat"]] = per_cat.get(pt["cat"], 0) + 1
-      seen = {}
-      for k, ptd in enumerate(parts, 1):
-          part = ptd["segs"]
-          seen[ptd["cat"]] = seen.get(ptd["cat"], 0) + 1
-          rank = ranking(part)
-          unclassified = grp_mode and ptd["cat"] == cfg.UNKNOWN_CAT
-          if unclassified:
-              rank = [cfg.UNCLASSIFIED[0]]
-          suffix = trk_suffix + (f"-P{seen[ptd['cat']]}" if per_cat[ptd["cat"]] > 1 else "")
-          catid, base, fxname = ucs_name(rank, meta, creator, suffix)
-          if unclassified:
-              base = base.replace(f"{catid}_{fxname}_", f"{catid}_{cfg.UNCLASSIFIED[1]}_", 1)
-              fxname = cfg.UNCLASSIFIED[1]
-          n_reg = sum(len(sg["events"]) for sg in part)
-          if grp_mode and n_reg > 1:
-              base = base.replace(f"_{fxname}_", f"_{fxname} x{n_reg}_", 1)
-          cat, sub = UCS.get(catid, cfg.FALLBACK_CAT[1:])
-          out_dir = os.path.join(dst, _clean(cat, 40), _clean(sub, 40)) if cfg.SORT_BY_CATEGORY \
-            else os.path.join(dst, rel_dir)
-          name, n = base, 1
-          ext = ".wv" if cfg.OUTPUT_FORMAT == "wavpack" else ".wav"
-          while (os.path.join(out_dir, name + ext).lower() in taken
-                 or os.path.exists(os.path.join(out_dir, name + ext))):
-              n += 1
-              name = f"{base}-{n}"
-          out_path = os.path.join(out_dir, name + ".wav")
-          taken.add((os.path.join(out_dir, name) + ext).lower())
-          desc = description(rank, meta, kept_names, info)
-          if per_cat[ptd["cat"]] > 1:
-              desc += f" | Part {seen[ptd['cat']]} of {per_cat[ptd['cat']]}"
-          if grp_mode and n_reg > 1:
-              desc += f" | Sausage file: {n_reg} regions" + (f", {gap_s:g} s silence between" if gap_s else "")
-          if meta.get("wild") and not grp_mode:
-              desc += " | Wild track (Nur-Ton): kept continuous, only slates and dialogue removed"
+        grp_names = [meta["tracks"][i] or f"Track {i + 1}" for i in grp] if any(meta["tracks"]) else []
+        trk_suffix = (
+            ("-" + _clean(grp_names[0] if grp_names else f"Tr{grp[0] + 1}", 16).replace(" ", ""))
+            if len(groups) > 1
+            else ""
+        )
+        per_cat = {}
+        for pt in parts:
+            per_cat[pt["cat"]] = per_cat.get(pt["cat"], 0) + 1
+        seen = {}
+        for k, ptd in enumerate(parts, 1):
+            part = ptd["segs"]
+            seen[ptd["cat"]] = seen.get(ptd["cat"], 0) + 1
+            rank = ranking(part)
+            unclassified = grp_mode and ptd["cat"] == cfg.UNKNOWN_CAT
+            if unclassified:
+                rank = [cfg.UNCLASSIFIED[0]]
+            suffix = trk_suffix + (f"-P{seen[ptd['cat']]}" if per_cat[ptd["cat"]] > 1 else "")
+            catid, base, fxname = ucs_name(rank, meta, creator, suffix)
+            if unclassified:
+                base = base.replace(f"{catid}_{fxname}_", f"{catid}_{cfg.UNCLASSIFIED[1]}_", 1)
+                fxname = cfg.UNCLASSIFIED[1]
+            n_reg = sum(len(sg["events"]) for sg in part)
+            if grp_mode and n_reg > 1:
+                base = base.replace(f"_{fxname}_", f"_{fxname} x{n_reg}_", 1)
+            cat, sub = UCS.get(catid, cfg.FALLBACK_CAT[1:])
+            out_dir = (
+                os.path.join(dst, _clean(cat, 40), _clean(sub, 40))
+                if cfg.SORT_BY_CATEGORY
+                else os.path.join(dst, rel_dir)
+            )
+            name, n = base, 1
+            ext = ".wv" if cfg.OUTPUT_FORMAT == "wavpack" else ".wav"
+            while os.path.join(out_dir, name + ext).lower() in taken or os.path.exists(
+                os.path.join(out_dir, name + ext)
+            ):
+                n += 1
+                name = f"{base}-{n}"
+            out_path = os.path.join(out_dir, name + ".wav")
+            taken.add((os.path.join(out_dir, name) + ext).lower())
+            desc = description(rank, meta, kept_names, info)
+            if per_cat[ptd["cat"]] > 1:
+                desc += f" | Part {seen[ptd['cat']]} of {per_cat[ptd['cat']]}"
+            if grp_mode and n_reg > 1:
+                desc += f" | Sausage file: {n_reg} regions" + (
+                    f", {gap_s:g} s silence between" if gap_s else ""
+                )
+            if meta.get("wild") and not grp_mode:
+                desc += " | Wild track (Nur-Ton): kept continuous, only slates and dialogue removed"
 
-          frame_runs, markers, out_pos = [], [], 0
-          gap_f = int(round(gap_s * sr))
-          for i, sg in enumerate(part):
-              s_f = min(info.n_frames, int(round(sg["start"] * sr)))
-              e_f = min(info.n_frames, int(round(sg["end"] * sr)))
-              if e_f <= s_f:
-                  continue
-              if frame_runs and gap_f:
-                  out_pos += gap_f
-              frame_runs.append((s_f, e_f))
-              for j, (s, e, l, p) in enumerate(sg["events"]):
-                  es = int(round(s * sr)) - s_f
-                  el = int(round(e * sr)) - int(round(s * sr))
-                  src = tc((info.time_ref + int(round(s * sr))) / sr)
-                  prefix = "CUT/ " if (j == 0 and i > 0 and sg["cut"] and not gap_f) else ""
-                  markers.append((out_pos + max(0, es), max(0, el),
-                                  f"{prefix}{l} | {DE_NAMES.get(l, l)} | {src}"))
-                  log.writerow([rel, os.path.relpath(out_path, dst), l, DE_NAMES.get(l, l), f"{p:.2f}",
-                                f"{s:.3f}", src, f"{(out_pos + es) / sr:.3f}", f"{e - s:.3f}"])
-              out_pos += e_f - s_f
+            frame_runs, markers, out_pos = [], [], 0
+            gap_f = int(round(gap_s * sr))
+            for i, sg in enumerate(part):
+                s_f = min(info.n_frames, int(round(sg["start"] * sr)))
+                e_f = min(info.n_frames, int(round(sg["end"] * sr)))
+                if e_f <= s_f:
+                    continue
+                if frame_runs and gap_f:
+                    out_pos += gap_f
+                frame_runs.append((s_f, e_f))
+                for j, (s, e, l, p) in enumerate(sg["events"]):
+                    es = int(round(s * sr)) - s_f
+                    el = int(round(e * sr)) - int(round(s * sr))
+                    src = tc((info.time_ref + int(round(s * sr))) / sr)
+                    prefix = "CUT/ " if (j == 0 and i > 0 and sg["cut"] and not gap_f) else ""
+                    markers.append(
+                        (out_pos + max(0, es), max(0, el), f"{prefix}{l} | {DE_NAMES.get(l, l)} | {src}")
+                    )
+                    log.writerow(
+                        [
+                            rel,
+                            os.path.relpath(out_path, dst),
+                            l,
+                            DE_NAMES.get(l, l),
+                            f"{p:.2f}",
+                            f"{s:.3f}",
+                            src,
+                            f"{(out_pos + es) / sr:.3f}",
+                            f"{e - s:.3f}",
+                        ]
+                    )
+                out_pos += e_f - s_f
 
-          if not dry:
-              new_ref = info.time_ref + frame_runs[0][0]
-              keywords = ", ".join([_readable(c) for c in rank] + [DE_NAMES.get(c, c) for c in rank])
-              user = {"CATID": catid, "CATEGORY": cat, "SUBCATEGORY": sub,
-                      "CATEGORYFULL": f"{cat}-{sub}", "FXNAME": fxname, "TRACKTITLE": fxname,
-                      "DESCRIPTION": desc, "KEYWORDS": keywords, "DESIGNER": creator,
-                      "SHORTID": creator, "LIBRARY": meta.get("project", cfg.SOURCE_ID),
-                      "SHOW": meta.get("project", ""), "SOURCE": meta["file"],
-                      "NOTES": meta.get("note", ""), "MICROPHONE": ", ".join(grp_names),
-                      "SHOOTDATE": meta.get("date", ""), "RECTYPE": "Production Sound"}
-              user = {k: v for k, v in user.items() if v}
-              extra = _chunk(b"bext", new_bext(info.bext, new_ref, desc,
-                                               f"A=PCM,T=Separator: dialogue removed, {len(frame_runs)} parts"))
-              extra += _chunk(b"iXML", new_ixml(info.ixml, new_ref, grp, meta["tracks"], user))
-              extra += list_info({"INAM": fxname, "ICMT": desc, "IGNR": f"{cat}-{sub}",
-                                  "IKEY": keywords, "IART": creator, "ISFT": "Separator"})
-              os.makedirs(out_dir, exist_ok=True)
-              write_bwf(out_path, info, grp, frame_runs, raw, extra, markers, gap_f)
-              if cfg.OUTPUT_FORMAT == "wavpack":
-                  out_path = to_wavpack(out_path, {"Title": fxname, "Comment": desc, "Genre": f"{cat}-{sub}",
-                                                   "Artist": creator, "Keywords": keywords})
-          elif cfg.OUTPUT_FORMAT == "wavpack":
-              out_path = os.path.splitext(out_path)[0] + ".wv"
-          if not dry and grp is groups[0]:
-              pe = getattr(info, "piece_embs", [])
-              recs = []
-              for sg in part:
-                  for (s, e, l, p) in sg["events"]:
-                      if l in UCS or l == cfg.UNKNOWN_CAT:
-                          em = _emb_for(pe, s, e)
-                          recs.append({"src": os.path.abspath(path), "rel": rel, "file": meta["file"], "s": round(s, 3),
-                                       "e": round(e, 3), "catid": l if l in UCS else cfg.UNCLASSIFIED[0], "p": round(p, 3),
-                                       "chans": list(chans), "sr": info.sr, "float": info.is_float,
-                                       "project": meta.get("project", ""), "scene": meta.get("scene", ""),
-                                       "take": meta.get("take", ""),
-                                       "tc": tc((info.time_ref + int(round(s * info.sr))) / info.sr),
-                                       "emb": None if em is None else em.tolist()})
-              if recs:
-                  save_regions(dst, recs)
-          written.append({"name": os.path.basename(out_path), "dir": os.path.relpath(out_dir, dst),
-                          "catid": catid, "dur": round(out_pos / sr, 1), "markers": len(markers)})
+            if not dry:
+                new_ref = info.time_ref + frame_runs[0][0]
+                keywords = ", ".join([_readable(c) for c in rank] + [DE_NAMES.get(c, c) for c in rank])
+                user = {
+                    "CATID": catid,
+                    "CATEGORY": cat,
+                    "SUBCATEGORY": sub,
+                    "CATEGORYFULL": f"{cat}-{sub}",
+                    "FXNAME": fxname,
+                    "TRACKTITLE": fxname,
+                    "DESCRIPTION": desc,
+                    "KEYWORDS": keywords,
+                    "DESIGNER": creator,
+                    "SHORTID": creator,
+                    "LIBRARY": meta.get("project", cfg.SOURCE_ID),
+                    "SHOW": meta.get("project", ""),
+                    "SOURCE": meta["file"],
+                    "NOTES": meta.get("note", ""),
+                    "MICROPHONE": ", ".join(grp_names),
+                    "SHOOTDATE": meta.get("date", ""),
+                    "RECTYPE": "Production Sound",
+                }
+                user = {k: v for k, v in user.items() if v}
+                extra = _chunk(
+                    b"bext",
+                    new_bext(
+                        info.bext,
+                        new_ref,
+                        desc,
+                        f"A=PCM,T=Separator: dialogue removed, {len(frame_runs)} parts",
+                    ),
+                )
+                extra += _chunk(b"iXML", new_ixml(info.ixml, new_ref, grp, meta["tracks"], user))
+                extra += list_info(
+                    {
+                        "INAM": fxname,
+                        "ICMT": desc,
+                        "IGNR": f"{cat}-{sub}",
+                        "IKEY": keywords,
+                        "IART": creator,
+                        "ISFT": "Separator",
+                    }
+                )
+                os.makedirs(out_dir, exist_ok=True)
+                write_bwf(out_path, info, grp, frame_runs, raw, extra, markers, gap_f)
+                if cfg.OUTPUT_FORMAT == "wavpack":
+                    out_path = to_wavpack(
+                        out_path,
+                        {
+                            "Title": fxname,
+                            "Comment": desc,
+                            "Genre": f"{cat}-{sub}",
+                            "Artist": creator,
+                            "Keywords": keywords,
+                        },
+                    )
+            elif cfg.OUTPUT_FORMAT == "wavpack":
+                out_path = os.path.splitext(out_path)[0] + ".wv"
+            if not dry and grp is groups[0]:
+                pe = getattr(info, "piece_embs", [])
+                recs = []
+                for sg in part:
+                    for s, e, l, p in sg["events"]:
+                        if l in UCS or l == cfg.UNKNOWN_CAT:
+                            em = _emb_for(pe, s, e)
+                            recs.append(
+                                {
+                                    "src": os.path.abspath(path),
+                                    "rel": rel,
+                                    "file": meta["file"],
+                                    "s": round(s, 3),
+                                    "e": round(e, 3),
+                                    "catid": l if l in UCS else cfg.UNCLASSIFIED[0],
+                                    "p": round(p, 3),
+                                    "chans": list(chans),
+                                    "sr": info.sr,
+                                    "float": info.is_float,
+                                    "project": meta.get("project", ""),
+                                    "scene": meta.get("scene", ""),
+                                    "take": meta.get("take", ""),
+                                    "tc": tc((info.time_ref + int(round(s * info.sr))) / info.sr),
+                                    "emb": None if em is None else em.tolist(),
+                                }
+                            )
+                if recs:
+                    save_regions(dst, recs)
+            written.append(
+                {
+                    "name": os.path.basename(out_path),
+                    "dir": os.path.relpath(out_dir, dst),
+                    "catid": catid,
+                    "dur": round(out_pos / sr, 1),
+                    "markers": len(markers),
+                }
+            )
 
     tracks_txt = f" · tracks: {', '.join(kept_names)}" if kept_names else ""
     msg = f"({dur:.0f}s){tracks_txt}\n    → " + "\n    → ".join(
-        f"{o['name']} ({o['dur']:.0f}s, {o['markers']} Marker)" for o in written)
+        f"{o['name']} ({o['dur']:.0f}s, {o['markers']} Marker)" for o in written
+    )
     return "ok", written, msg
 
 
@@ -257,6 +363,7 @@ def _emb_for(piece_embs, s, e):
 
 def save_regions(dst, records):
     import base64
+
     with open(os.path.join(dst, cfg.REGIONS_FILE), "a", encoding="utf-8") as f:
         for r in records:
             r = dict(r)
@@ -267,6 +374,7 @@ def save_regions(dst, records):
 
 def load_regions(dst):
     import base64
+
     p = os.path.join(dst, cfg.REGIONS_FILE)
     out = {}
     if not os.path.exists(p):
@@ -278,7 +386,7 @@ def load_regions(dst):
             continue
         if r.get("emb"):
             r["emb"] = np.frombuffer(base64.b64decode(r["emb"]), np.float16).astype(np.float32)
-        out[(r["src"], round(r["s"], 3), round(r["e"], 3))] = r   # Einzelspuren nur einmal
+        out[(r["src"], round(r["s"], 3), round(r["e"], 3))] = r  # Einzelspuren nur einmal
     return list(out.values())
 
 
@@ -300,9 +408,11 @@ def _similarity_order(E):
 
 def _read_region(r, target_sr, nch):
     from scipy.signal import resample_poly
+
     info = read_wav_info(r["src"])
-    raw = np.memmap(r["src"], dtype=np.uint8, mode="r", offset=info.data_off,
-                    shape=(info.n_frames * info.block,))
+    raw = np.memmap(
+        r["src"], dtype=np.uint8, mode="r", offset=info.data_off, shape=(info.n_frames * info.block,)
+    )
     f0 = max(0, int(round(r["s"] * info.sr)))
     f1 = min(info.n_frames, int(round(r["e"] * info.sr)))
     ch = [c for c in r["chans"] if c < info.channels][:nch] or [0]
@@ -389,10 +499,17 @@ def bundle_project(dst, an, creator=None, log=print, on_event=None):
     for gi, ((proj, cid, fxn), g) in enumerate(sorted(groups.items()), 1):
         rs = g["regs"]
         counts = [len(r["chans"]) for r in rs]
-        nch = max(set(counts), key=counts.count)   # most common track count; the others are matched to it
-        E = np.stack([r["emb"] if r.get("emb") is not None else np.zeros(1, np.float32) for r in rs]) \
-            if all(r.get("emb") is not None for r in rs) else None
-        order = _similarity_order(E) if E is not None else sorted(range(len(rs)), key=lambda i: (rs[i]["file"], rs[i]["s"]))
+        nch = max(set(counts), key=counts.count)  # most common track count; the others are matched to it
+        E = (
+            np.stack([r["emb"] if r.get("emb") is not None else np.zeros(1, np.float32) for r in rs])
+            if all(r.get("emb") is not None for r in rs)
+            else None
+        )
+        order = (
+            _similarity_order(E)
+            if E is not None
+            else sorted(range(len(rs)), key=lambda i: (rs[i]["file"], rs[i]["s"]))
+        )
         rs = [rs[i] for i in order]
         # split into parts by the maximum length
         mx = cfg.MAX_FILE_S or 1e12
@@ -412,9 +529,12 @@ def bundle_project(dst, an, creator=None, log=print, on_event=None):
         for k, part in enumerate(parts, 1):
             suffix = f"-P{k}" if len(parts) > 1 else ""
             fx_name = _clean(f"{fxn} x{len(part)}")
-            base = f"{cid}_{fx_name}_{_clean(creator, 12) or 'NN'}_{_clean(proj, 24).replace(' ', '')}" + \
-                   (f"_{suffix.lstrip('-')}" if suffix else "")
-            out_dir = os.path.join(out_root, _clean(cat, 40), _clean(sub, 40)) if cfg.SORT_BY_CATEGORY else out_root
+            base = f"{cid}_{fx_name}_{_clean(creator, 12) or 'NN'}_{_clean(proj, 24).replace(' ', '')}" + (
+                f"_{suffix.lstrip('-')}" if suffix else ""
+            )
+            out_dir = (
+                os.path.join(out_root, _clean(cat, 40), _clean(sub, 40)) if cfg.SORT_BY_CATEGORY else out_root
+            )
             os.makedirs(out_dir, exist_ok=True)
             path = os.path.join(out_dir, base + ".wav")
             gap_f = int(round(cfg.GAP_S * target_sr))
@@ -424,40 +544,113 @@ def bundle_project(dst, an, creator=None, log=print, on_event=None):
                 x = _read_region(r, target_sr, nch)
                 if i and gap_f:
                     pos += gap_f
-                src_lbl = os.path.splitext(r["file"])[0] + (f" Sc{r['scene']}" if r.get("scene") else "") + \
-                    (f" Tk{r['take']}" if r.get("take") else "")
-                markers.append((pos, len(x), f"{cid} | {DE_SUB.get(fxn, DE_NAMES.get(cid, fxn))} | {src_lbl} | {r.get('tc', '')}"))
-                rows.append([os.path.relpath(path, dst), i + 1, r.get("rel", r["file"]), r.get("tc", ""),
-                             f"{r['e'] - r['s']:.3f}", r["catid"], cid])
+                src_lbl = (
+                    os.path.splitext(r["file"])[0]
+                    + (f" Sc{r['scene']}" if r.get("scene") else "")
+                    + (f" Tk{r['take']}" if r.get("take") else "")
+                )
+                markers.append(
+                    (
+                        pos,
+                        len(x),
+                        f"{cid} | {DE_SUB.get(fxn, DE_NAMES.get(cid, fxn))} | {src_lbl} | {r.get('tc', '')}",
+                    )
+                )
+                rows.append(
+                    [
+                        os.path.relpath(path, dst),
+                        i + 1,
+                        r.get("rel", r["file"]),
+                        r.get("tc", ""),
+                        f"{r['e'] - r['s']:.3f}",
+                        r["catid"],
+                        cid,
+                    ]
+                )
                 takes.append(r["file"])
                 pos += len(x)
                 pieces.append(x)
             de = DE_SUB.get(fxn, DE_NAMES.get(cid, ""))
-            desc = (f"Project sausage: {fxn}, {len(part)} regions from {len(set(takes))} takes, "
-                    f"dialogue removed, sorted by sound similarity. Inhalt: {de}. Project {proj}"
-                    + (f" | {cfg.GAP_S:g} s silence between" if cfg.GAP_S else "")
-                    + " | Sources: " + ", ".join(sorted(set(takes)))[:600])
+            desc = (
+                f"Project sausage: {fxn}, {len(part)} regions from {len(set(takes))} takes, "
+                f"dialogue removed, sorted by sound similarity. Inhalt: {de}. Project {proj}"
+                + (f" | {cfg.GAP_S:g} s silence between" if cfg.GAP_S else "")
+                + " | Sources: "
+                + ", ".join(sorted(set(takes)))[:600]
+            )
             kw = ", ".join(x for x in (fxn, cat.title(), sub.title(), de) if x)
-            user = {"CATID": cid, "CATEGORY": cat, "SUBCATEGORY": sub, "CATEGORYFULL": f"{cat}-{sub}",
-                    "FXNAME": fx_name, "TRACKTITLE": fx_name, "DESCRIPTION": desc, "KEYWORDS": kw,
-                    "DESIGNER": creator, "SHORTID": creator, "LIBRARY": proj, "SHOW": proj,
-                    "RECTYPE": "Production Sound"}
+            user = {
+                "CATID": cid,
+                "CATEGORY": cat,
+                "SUBCATEGORY": sub,
+                "CATEGORYFULL": f"{cat}-{sub}",
+                "FXNAME": fx_name,
+                "TRACKTITLE": fx_name,
+                "DESCRIPTION": desc,
+                "KEYWORDS": kw,
+                "DESIGNER": creator,
+                "SHORTID": creator,
+                "LIBRARY": proj,
+                "SHOW": proj,
+                "RECTYPE": "Production Sound",
+            }
             extra = _chunk(b"bext", new_bext(None, 0, desc, "A=PCM,T=Separator: project sausage"))
-            extra += _chunk(b"iXML", new_ixml(None, 0, list(range(nch)), ["Mono" if nch == 1 else f"Ch {c + 1}" for c in range(nch)], user))
-            extra += list_info({"INAM": fx_name, "ICMT": desc, "IGNR": f"{cat}-{sub}", "IKEY": kw,
-                                "IART": creator, "ISFT": "Separator"})
-            _write_stream(path, target_sr, nch, bits // 8, bits == 32, pieces, gap_f, extra, marker_chunks(markers))
+            extra += _chunk(
+                b"iXML",
+                new_ixml(
+                    None,
+                    0,
+                    list(range(nch)),
+                    ["Mono" if nch == 1 else f"Ch {c + 1}" for c in range(nch)],
+                    user,
+                ),
+            )
+            extra += list_info(
+                {
+                    "INAM": fx_name,
+                    "ICMT": desc,
+                    "IGNR": f"{cat}-{sub}",
+                    "IKEY": kw,
+                    "IART": creator,
+                    "ISFT": "Separator",
+                }
+            )
+            _write_stream(
+                path, target_sr, nch, bits // 8, bits == 32, pieces, gap_f, extra, marker_chunks(markers)
+            )
             if cfg.OUTPUT_FORMAT == "wavpack" and wavpack_bin():
-                path = to_wavpack(path, {"Title": fx_name, "Comment": desc, "Genre": f"{cat}-{sub}", "Artist": creator})
+                path = to_wavpack(
+                    path, {"Title": fx_name, "Comment": desc, "Genre": f"{cat}-{sub}", "Artist": creator}
+                )
             written.append(path)
-            log(f"Project sausage: {os.path.relpath(path, dst)} ({len(part)} regions, {pos / target_sr:.0f}s)")
-            ev("bundle_file", {"name": os.path.basename(path), "dir": os.path.relpath(os.path.dirname(path), dst),
-                               "catid": cid, "regions": len(part), "dur": round(pos / target_sr, 1)})
+            log(
+                f"Project sausage: {os.path.relpath(path, dst)} ({len(part)} regions, {pos / target_sr:.0f}s)"
+            )
+            ev(
+                "bundle_file",
+                {
+                    "name": os.path.basename(path),
+                    "dir": os.path.relpath(os.path.dirname(path), dst),
+                    "catid": cid,
+                    "regions": len(part),
+                    "dur": round(pos / target_sr, 1),
+                },
+            )
     os.makedirs(out_root, exist_ok=True)
     json.dump(written, open(man, "w", encoding="utf-8"), ensure_ascii=False)
     with open(os.path.join(out_root, "project_sausages.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, delimiter=";")
-        w.writerow(["Project sausage", "Region", "Source", "Original timecode", "Duration (s)", "CatID take", "CatID sausage"])
+        w.writerow(
+            [
+                "Project sausage",
+                "Region",
+                "Source",
+                "Original timecode",
+                "Duration (s)",
+                "CatID take",
+                "CatID sausage",
+            ]
+        )
         w.writerows(rows)
     log(f"Project sausages done: {len(written)} files from {len(regs)} regions.")
     ev("bundle_done", {"files": len(written), "regions": len(regs)})

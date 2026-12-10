@@ -17,8 +17,8 @@ import urllib.request
 
 REPO = "dmajorsound/Separator"
 ASSET_PREFIX = f"https://github.com/{REPO}/releases/download/"
-ASSET_SUFFIX = "-mac.dmg"        # Mac only; a Windows build would use "-win64.exe"
-STALL_S = 30                     # give up when nothing arrives for this long
+ASSET_SUFFIX = "-mac.dmg"  # Mac only; a Windows build would use "-win64.exe"
+STALL_S = 30  # give up when nothing arrives for this long
 MOUNT = "/tmp/separator-update"
 APP_NAME = "Separator"
 
@@ -40,9 +40,12 @@ def pick_asset(assets):
 def check(version, timeout=4):
     """{"latest", "url", "asset"} when GitHub has a newer release, else {} (also when offline)"""
     import json
+
     try:
-        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
-                                     headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME})
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{REPO}/releases/latest",
+            headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME},
+        )
         with urllib.request.urlopen(req, timeout=timeout) as r:
             d = json.load(r)
     except Exception:
@@ -50,8 +53,11 @@ def check(version, timeout=4):
     tag = str(d.get("tag_name", "")).lstrip("vV")
     if not tag or _num(tag) <= _num(version):
         return {}
-    return {"latest": tag, "url": d.get("html_url") or f"https://github.com/{REPO}/releases/latest",
-            "asset": pick_asset(d.get("assets"))}
+    return {
+        "latest": tag,
+        "url": d.get("html_url") or f"https://github.com/{REPO}/releases/latest",
+        "asset": pick_asset(d.get("assets")),
+    }
 
 
 def default_folder():
@@ -99,7 +105,9 @@ class Download:
             name = url.rsplit("/", 1)[-1]
             final = os.path.join(folder, name)
             part = final + ".part"
-            req = urllib.request.Request(url, headers={"User-Agent": APP_NAME, "Accept": "application/octet-stream"})
+            req = urllib.request.Request(
+                url, headers={"User-Agent": APP_NAME, "Accept": "application/octet-stream"}
+            )
             # urllib follows GitHub's redirect to objects.githubusercontent.com; the timeout applies to
             # every single read, so a stalled connection fails after STALL_S
             with urllib.request.urlopen(req, timeout=STALL_S) as r:
@@ -131,7 +139,7 @@ class Download:
             self._set(state=3, error=msg)
         if self.state == 2 and self.install:
             try:
-                open_installer(self.path)     # a failure here leaves the download in place
+                open_installer(self.path)  # a failure here leaves the download in place
             except Exception:
                 pass
         if on_done:
@@ -146,8 +154,12 @@ def open_installer(path):
     if path.lower().endswith(".dmg"):
         try:
             subprocess.run(["hdiutil", "detach", "-quiet", "-force", MOUNT], capture_output=True, timeout=20)
-            subprocess.run(["hdiutil", "attach", "-nobrowse", "-noautoopen", "-quiet", "-mountpoint", MOUNT, path],
-                           check=True, capture_output=True, timeout=120)
+            subprocess.run(
+                ["hdiutil", "attach", "-nobrowse", "-noautoopen", "-quiet", "-mountpoint", MOUNT, path],
+                check=True,
+                capture_output=True,
+                timeout=120,
+            )
             pkg = os.path.join(MOUNT, f"Install {APP_NAME}.pkg")
             if os.path.exists(pkg):
                 subprocess.run(["open", pkg], check=True, timeout=20)
