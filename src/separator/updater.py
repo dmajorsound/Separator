@@ -1,6 +1,7 @@
 """Separator – updates straight from GitHub.
 
-The footer asks GitHub once per start whether a newer release exists (check). If the release has an
+The footer asks once per start whether a newer release exists (check): dmajorsound.com first, then a plain file
+on GitHub, GitHub's API only as the last resort (see SOURCES). If the release has an
 installer for this system (Separator-x.y-mac.dmg) it is downloaded in the background into a folder
 the user can choose (Downloads by default), written as "<file>.part" and only renamed when it arrived
 whole. Then the installer opens from the disk image.
@@ -54,19 +55,40 @@ def pick_asset(assets):
     return ""
 
 
-def check(version, timeout=4):
-    """{"latest", "url", "asset"} when GitHub has a newer release, else {} (also when offline)"""
+# Where the newest release (betas included, like the other dmajorsound tools) comes from, in this order. All three
+# answer in the shape of GitHub's API ("tag_name", "html_url", "assets"). GitHub's API allows only 60 requests an
+# hour per internet connection (a whole school shares one), so it is the last resort: the first two are plain files
+# that have no such limit.
+SOURCES = (
+    "https://dmajorsound.com/software/dl.php?t=separator&info=release",
+    "https://raw.githubusercontent.com/dmajorsound/Collector/versions/releases/Separator.json",
+    f"https://api.github.com/repos/{REPO}/releases?per_page=1",
+)
+
+
+def newest_release(timeout=4, sources=None):
+    """The newest release as a dict ("tag_name", "html_url", "assets"), or {} when no source answers."""
     import json
 
-    try:
-        req = urllib.request.Request(
-            f"https://api.github.com/repos/{REPO}/releases/latest",
-            headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME},
-        )
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            d = json.load(r)
-    except Exception:
-        return {}
+    for url in sources or SOURCES:
+        try:
+            req = urllib.request.Request(
+                url, headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME}
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                d = json.load(r)
+        except Exception:
+            continue  # this source doesn't answer: the next one
+        if isinstance(d, list):
+            d = d[0] if d else {}
+        if isinstance(d, dict) and d.get("tag_name"):
+            return d
+    return {}
+
+
+def check(version, timeout=4):
+    """{"latest", "url", "asset"} when there is a newer release, else {} (also when offline)"""
+    d = newest_release(timeout)
     tag = str(d.get("tag_name", "")).lstrip("vV")
     if not tag or _num(tag) <= _num(version):
         return {}
