@@ -164,6 +164,21 @@ TAG_MIN_PROB = 0.12
 # AudioSet tags them on almost every window.
 AMBIENCE_WEIGHT = 0.6
 
+# Human voice against everything else. Screams are loud and have hard onsets, so AudioSet often
+# also tags them "Slam", "Door" or "Thump". Voice classes (speech, screams, cries, laughs,
+# efforts) count this much more than sound classes. Speech and vocal sounds are weighted alike,
+# so this never turns a shouted line of dialogue into a scream.
+VOICE_WEIGHT = 1.5
+
+# When AST hears a human voice at least this strongly (its "Human voice" class or any speech or
+# vocal class), impact-like classes (doors, knocks, hits, thuds) count only IMPACT_WITH_VOICE.
+VOICE_GATE = 0.40
+IMPACT_WITH_VOICE = 0.6
+
+# Second opinion: a window AST calls a door, knock, hit or thud becomes a voice when CLAP gives
+# the voice descriptions together at least this probability. 1.0 = off.
+CLAP_VOICE_VETO = 0.55
+
 # (app) Write one CSV per take with the five most likely classes of every window.
 DIAGNOSTICS = False
 
