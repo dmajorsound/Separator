@@ -15,7 +15,8 @@ How a take is analysed, step by step:
   1. Speech is found on every track of the file and of its sibling files (the lavs).
   2. The speech plus a little padding is cut; the cut edges move to quiet points nearby.
   3. What remains is split into overlapping windows (WIN_S long, every HOP_S), and every window
-     is classified.
+     is classified (window centered on its piece). Voices beat doors and hits: see pick_category()
+     and clap_veto().
   4. Inside the speech, windows are classified too: screams, cries and laughs are rescued and
      kept as their own category.
   5. Single-window flicker is smoothed out, then neighbouring windows are joined into runs.
@@ -26,7 +27,7 @@ import os
 import numpy as np
 
 import config as cfg
-from ucs import AMBIENCE_CATS, AUDIOSET_MAP, LABELS, VOCAL_CATS
+from ucs import AMBIENCE_CATS, AUDIOSET_MAP, HUMAN_VOICE_CLASS, IMPACT_CATS, LABELS, VOCAL_CATS, VOICE_CATS
 from wavio import mono, mono_full
 
 # Windows are classified in batches of this size (a good balance of speed and memory).
@@ -98,6 +99,10 @@ class Analyzer:
                     if ids:
                         self.tag_map.append((cat, ids[0]))
                         found.add(cl)
+
+            # "Human voice" is not mapped to a category; it only tells pick_category that a voice is there.
+            ids = [i for i, n in names.items() if n == HUMAN_VOICE_CLASS]
+            self.voice_idx = ids[0] if ids else None
 
             missing = [cl for cls in AUDIOSET_MAP.values() for cl in cls if cl not in found]
             if missing:
@@ -195,8 +200,12 @@ class Analyzer:
                     self.log(f"  (sound classes failed, using CLAP: {ex})")
                     self.tagger, tags = None, None
                 if tags is not None:
-                    for (i, _), t, tp in zip(batch, tags, self.last_top):
-                        out[i], top[i] = t, tp
+                    # CLAP as a second opinion: is this "door" really a voice?
+                    clap = per.softmax(dim=-1).cpu().numpy()
+                    voice_cols = [k for k, n in enumerate(self.names) if n in VOICE_CATS]
+                    for (i, _), t, tp, pr in zip(batch, tags, self.last_top, clap):
+                        clap_voice = {self.names[k]: float(pr[k]) for k in voice_cols}
+                        out[i], top[i] = clap_veto(t, clap_voice), tp
                     continue
 
             # Fallback: CLAP decides.
@@ -226,18 +235,14 @@ class Analyzer:
         prob = torch.sigmoid(logits).cpu().numpy()
 
         out, self.last_top = [], []
+        vi = getattr(self, "voice_idx", None)
         for pr in prob:
             best = {}
             for cat, i in self.tag_map:
                 if pr[i] > best.get(cat, 0.0):
                     best[cat] = float(pr[i])
-
-            # AudioSet marks almost every window as "Inside, small room" or "Hum" as well. Those
-            # context classes only win when no real event is clearly there.
-            score = {c: p * (cfg.AMBIENCE_WEIGHT if c in AMBIENCE_CATS else 1.0) for c, p in best.items()}
-            cat = max(score, key=score.get) if score else cfg.UNKNOWN_CAT
-            p = best.get(cat, 0.0)
-            out.append((cat if p >= cfg.TAG_MIN_PROB else cfg.UNKNOWN_CAT, p))
+            human_voice = float(pr[vi]) if vi is not None else 0.0
+            out.append(pick_category(best, human_voice))
 
             top5 = np.argsort(pr)[::-1][:5]
             self.last_top.append([(self.tag_names[int(i)], float(pr[i])) for i in top5])
@@ -276,6 +281,66 @@ class Analyzer:
         if not hasattr(x, "shape"):
             return x[0]
         return x
+
+
+# ---------------------------------------------------------------------------
+# Choosing a category
+# ---------------------------------------------------------------------------
+
+
+def pick_category(best, human_voice=0.0):
+    """The category of one window from AST's results -> (CatID, probability).
+
+    best         CatID -> highest AudioSet probability among its classes
+    human_voice  AST's probability for the parent class "Human voice"
+
+    Scores, in this order:
+      * context classes (room, hum, outside) count AMBIENCE_WEIGHT: they only win when no real
+        event is there
+      * voice classes (speech, screams, cries, laughs, efforts) count VOICE_WEIGHT: a scream with a
+        hard onset is still a voice, even if AudioSet also hears a "Slam"
+      * when a voice is clearly there (VOICE_GATE), doors, knocks, hits and thuds count only
+        IMPACT_WITH_VOICE
+    Below TAG_MIN_PROB the window is MISC.
+    """
+    voice = max([human_voice] + [p for c, p in best.items() if c in VOICE_CATS])
+    voiced = voice >= cfg.VOICE_GATE
+
+    score = {}
+    for c, p in best.items():
+        w = 1.0
+        if c in AMBIENCE_CATS:
+            w = cfg.AMBIENCE_WEIGHT
+        elif c in VOICE_CATS:
+            w = cfg.VOICE_WEIGHT
+        elif c in IMPACT_CATS and voiced:
+            w = cfg.IMPACT_WITH_VOICE
+        score[c] = p * w
+
+    if not score:
+        return cfg.UNKNOWN_CAT, 0.0
+    cat = max(score, key=score.get)
+    p = best[cat]
+    return (cat if p >= cfg.TAG_MIN_PROB else cfg.UNKNOWN_CAT), p
+
+
+def clap_veto(label, clap_voice):
+    """CLAP's second opinion on AST's label.
+
+    label       (CatID, probability) from pick_category
+    clap_voice  CLAP probability of every voice category (SPEECH, VOXScrm, …) for this window
+
+    A door, knock, hit or thud becomes the most likely voice category when CLAP gives the voice
+    descriptions together at least CLAP_VOICE_VETO. Every other label is left alone.
+    """
+    cat, p = label
+    if cat not in IMPACT_CATS or not clap_voice:
+        return label
+    total = sum(clap_voice.values())
+    if total < cfg.CLAP_VOICE_VETO:
+        return label
+    voice = max(clap_voice, key=clap_voice.get)
+    return voice, total
 
 
 # ---------------------------------------------------------------------------
@@ -497,9 +562,12 @@ def _windows(start, end, dur, keep_inside):
             owned_end = end
 
         if keep_inside:
-            ws, we = t, min(t + cfg.WIN_S, end)
-            if we - ws < cfg.WIN_S:
-                ws = max(start, we - cfg.WIN_S)  # near the end: move the window back
+            # The window is centered on its piece, so a piece is named after what happens in it and
+            # not after a door two seconds later. Near the edges it moves back inside start..end.
+            mid = (t + owned_end) / 2
+            ws = max(start, mid - cfg.WIN_S / 2)
+            we = min(end, ws + cfg.WIN_S)
+            ws = max(start, we - cfg.WIN_S)
         else:
             ws, we = t, min(dur, max(owned_end, t + cfg.WIN_S))
 

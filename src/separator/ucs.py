@@ -69,6 +69,15 @@ LABELS = [
 
 VOCAL_CATS = {"VOXScrm", "VOXCry", "VOXLaff", "VOXEfrt"}
 
+# Everything a human voice makes: dialogue plus vocal sounds (see config.VOICE_WEIGHT).
+VOICE_CATS = {"SPEECH", *VOCAL_CATS}
+
+# Short, loud hits that AudioSet confuses with screams and shouts (see config.VOICE_GATE).
+IMPACT_CATS = {"DOORMisc", "DOORKnck", "FGHTImpt", "OBJMisc"}
+
+# AudioSet's parent class for every human voice sound; only used for the voice check.
+HUMAN_VOICE_CLASS = "human voice"
+
 
 # AudioSet class (exact name, lower case) -> CatID. Classes not listed here are ignored.
 AUDIOSET_MAP = {
